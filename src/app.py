@@ -940,6 +940,7 @@ class Overlay(QWidget):
             p.setPen(Qt.NoPen); p.setBrush(QColor(20, 20, 20, 225)); p.drawRoundedRect(x, y - 3, w, hh, 6, 6)
             p.setPen(QPen(col, 1.5)); p.setBrush(Qt.NoBrush); p.drawRoundedRect(x, y - 3, w, hh, 6, 6)
             p.setPen(col); p.drawText(x + 8, y - 3 + hh - 6, t)
+        if self.res.get("markt"): return          # Schwarzmarkt: links neben der Tasche liegt die Ware – Tafeln und Tasten-Leiste weglassen
         panel_bottom = self._tisch_panel(p, ox, oy) if self.res.get("tisch_panel") and self.res.get("grids") else None
         self._tasten_leiste(p, ox, oy)
         if self.cfg.get("hud") and self.res.get("summary"):

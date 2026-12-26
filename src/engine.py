@@ -713,7 +713,7 @@ class Engine:
         t0 = time.time(); self.pending = 0; self.warten = False; self.nochmal = False
         grids = self.grids if weiter and self.grids and self.offen else self.refresh_grids(img); self.last_raw = img
         img, tip = self._hide_cursor(img, grids)
-        result = {"grids": [], "zeit_ms": 0}
+        result = {"grids": [], "zeit_ms": 0, "markt": (self.offen or {}).get("name") == "markt"}
         visible = []
         known = {e["item"] for st in self.rules.cfg["sets"] for e in st["items"]}
         # 1) Raster analysieren, Zwischenspeicher pruefen, fehlende Items sammeln
