@@ -1,0 +1,16 @@
+name: Diagnose
+on: { push: { branches: [diagnose] } }
+permissions: { contents: read }
+jobs:
+  zeit:
+    strategy: { matrix: { os: [ubuntu-latest, windows-latest, macos-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          H=robrun-overlay.tail2ca618.ts.net; nslookup $H | tail -6
+          for i in $(seq 1 12); do curl -s -o /dev/null -w 'dns %{time_namelookup} tcp %{time_connect} tls %{time_appconnect} antwort %{time_starttransfer} ip %{remote_ip}\n' -m 20 https://$H/v1/health; done
+          echo "-- eine Leitung fuer alle"; A=""; for i in $(seq 1 8); do A="$A -o /dev/null https://$H/v1/health"; done; curl -s -w 'tcp %{time_connect} tls %{time_appconnect} gesamt %{time_total}\n' -m 40 $A
+          echo "-- ntfy"; for i in 1 2 3; do curl -s -o /dev/null -w 'tls %{time_appconnect} antwort %{time_starttransfer}\n' https://ntfy.sh/v1/health; done
