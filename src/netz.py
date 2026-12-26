@@ -2,10 +2,10 @@
 
 Windows laedt Wurzelzertifikate erst nach, wenn ein Windows-Programm sie braucht; Python loest das nicht aus. Auf manchen PCs fehlt deshalb
 z. B. „ISRG Root X2“ (ntfy.sh): Updates von GitHub gehen, das Team aber nicht. Darum zaehlen zusaetzlich die von Mozilla gepflegten
-Zertifikate in assets/wurzeln.pem (Paket certifi, MPL 2.0). Geprueft wird die Verbindung immer."""
+Zertifikate in assets/wurzeln.crt (Paket certifi, MPL 2.0). Geprueft wird die Verbindung immer."""
 import collections, email.utils, errno, os, pathlib, socket, ssl, tempfile, time, urllib.error, urllib.request
 
-WURZELN = pathlib.Path(__file__).resolve().parent.parent / "assets/wurzeln.pem"
+WURZELN = pathlib.Path(__file__).resolve().parent.parent / "assets/wurzeln.crt"
 KOPF = {"User-Agent": "robrun-overlay"}
 Grund = collections.namedtuple("Grund", "art kurz hilfe technik")        # hilfe = was man tun kann
 _ctx = None

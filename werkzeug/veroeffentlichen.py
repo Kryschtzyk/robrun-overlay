@@ -19,6 +19,7 @@ def main(schluessel, hinweis, kanal="main"):
             e = {"sha": hashlib.sha256((R / p).read_bytes()).hexdigest()}
             if p in VORGABE or p.startswith("data/learned/"): e["vorgabe"] = True
             dateien[p] = e
+    assert "assets/wurzeln.crt" in dateien, "Zertifikate fehlen im Paket"
     for p in dateien:
         if p.endswith(".py"): compile((R / p).read_text(encoding="utf-8"), p, "exec")
     git("fetch", "-q", "origin"); bisher = [updater.installiert(R)]
