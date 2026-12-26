@@ -56,6 +56,7 @@ class Sync(threading.Thread):
             if (t and not zt) or (c and not zc): self.seit = None                       # neuer Code: alles holen, was noch da ist
             self.k_team = funk.Kanal(t, "team") if t else None; self.k_clan = funk.Kanal(c, "clan") if c else None
             self.team = Team(E, self.wer, self.log, zt) if t else None; self.clan = Clan(E, self.wer, self.log, zc) if c else None
+            if t: self.team.sparsam = self.sender.sparsam
             E.storage.wer = self.wer if t else ""; E.storage.wer_ist = self.team.wer_ist if t else (lambda b: None); E.storage.wer_name = (lambda w: (self.team.leute.get(w) or {}).get("name", "")) if t else (lambda w: ""); E.team = self.team; E.clan = self.clan
             if not t: E.storage.team_taschen = {}
             else: self.team.zuordnen()
@@ -209,7 +210,7 @@ class Sync(threading.Thread):
                     if z is self.team:
                         with self.lock:
                             z.takt(jetzt)
-                            for g in list(z._seit): z._seit[g] = (z._seit[g][0], 0)
+                            for g in list(z._seit): z._seit[g] = (z._seit[g][0], 0, 0)
                             for s, t, f in z.faellig(jetzt):
                                 if s[0] in "LX" and len(k.packen({"v": 2, "w": self.wer, "n": name, "z": teile + [t, {"B": 1}]})) <= funk.MAX_BYTES: teile.append(t); fertig.append(f)
                     self.sender.senden(k.topic, k.packen({"v": 2, "w": self.wer, "n": name, "z": teile + [{"B": 1}]}), timeout=2)

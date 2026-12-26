@@ -118,7 +118,11 @@ class Sender:
     def abstand(self):
         """Mindestabstand in Sekunden: erst flott, gegen Ende des Tageskontingents sparsamer."""
         if self.tag != time.strftime("%Y%m%d", time.gmtime()): return 4
-        return 4 if self.zahl < 130 else 15 if self.zahl < 180 else 60 if self.zahl < 225 else 600
+        return 4 if self.zahl < 80 else 12 if self.zahl < 150 else 40 if self.zahl < 200 else 120 if self.zahl < 235 else 900
+
+    def sparsam(self):
+        """Faktor fuer weniger Wichtiges (Taschen, Bedarf): 1 am Anfang, spaeter 3 und 8."""
+        return 1 if self.tag != time.strftime("%Y%m%d", time.gmtime()) or self.zahl < 70 else 3 if self.zahl < 150 else 8
 
     def bereit(self): return time.time() >= self.gesperrt and time.time() - self.zuletzt >= self.abstand()
 

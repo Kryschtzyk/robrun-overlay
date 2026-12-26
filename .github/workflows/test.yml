@@ -78,3 +78,19 @@ jobs:
           if (-not (Test-Path "$z\data\state.json")) { throw 'eigene Daten weg' }
           if (-not (Get-Process pythonw -ErrorAction SilentlyContinue)) { throw 'laeuft nicht' }
           if (Select-String "$z\data\absturz.log" -Pattern 'fatal' -Quiet) { Get-Content "$z\data\absturz.log"; throw 'Zugriffsfehler' }
+      - name: Testversion neben der normalen
+        if: github.ref_name == 'test'
+        shell: powershell
+        env:
+          ROBRUN_NICHT_STARTEN: "1"
+        run: |
+          Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+          irm "https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1" | iex
+          $n = Join-Path $env:LOCALAPPDATA 'RobRun-Overlay'; $t = Join-Path $env:LOCALAPPDATA 'RobRun-Overlay-Test'
+          $vorher = (Get-FileHash "$n\version.json").Hash
+          Start-Process "$n\python\pythonw.exe" -ArgumentList ('-E -s "' + "$n\starter.py" + '"') -WorkingDirectory $n; Start-Sleep 12
+          Start-Process "$t\python\pythonw.exe" -ArgumentList ('-E -s "' + "$t\starter.py" + '"') -WorkingDirectory $t; Start-Sleep 20
+          $p = @(Get-Process pythonw); $p | Select-Object Path
+          if ($p.Count -ne 1 -or $p[0].Path -notlike "$t\*") { throw 'es sollte nur die Testversion laufen' }
+          if ((Get-FileHash "$n\version.json").Hash -ne $vorher) { throw 'normale Version wurde veraendert' }
+          if (-not (Select-String "$t\data\scan.log" -Pattern 'TESTVERSION' -Quiet)) { throw 'kein Testkanal' }

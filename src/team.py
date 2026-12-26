@@ -83,7 +83,8 @@ class Team:
         self.leute = z.get("leute", {})            # kennung -> {name, zeit, ich, bedarf, tasche, tisch, grow, weg}
         self.stand = z.get("stand", {})            # gid -> Pruefsumme des Standes, den das Team kennt
         self.verlauf = z.get("verlauf", []); self.gruft_raus = z.get("gruft_raus", {})
-        self._seit = {}; self._ort_raus = set(z.get("ort_raus", [])); self._antwort = {}; self._bitte = {}; self._spaeter = {}; self._eigene_raus = set()
+        self._seit = {}; self._gesendet = {}; self._ort_raus = set(z.get("ort_raus", [])); self._antwort = {}; self._bitte = {}; self._spaeter = {}; self._eigene_raus = set()
+        self.sparsam = lambda: 1                   # setzt der Sync (Tageskontingent)
         self._status = None; self._status_zeit = 0.0; self._status_neu = None; self._hallo = True; self.post = []; self.neu = False
 
     def zustand(self): return {"leute": self.leute, "stand": self.stand, "verlauf": self.verlauf[-300:], "gruft_raus": self.gruft_raus, "ort_raus": sorted(self._ort_raus)}
@@ -198,10 +199,13 @@ class Team:
                 if not (a and a["ab"] <= ts): continue
             elif not a or a["ab"] > ts:
                 alt = self._seit.get(g)                       # erst senden, wenn kurz Ruhe ist (nicht jeden Handgriff beim Umraeumen)
-                if not alt or alt[0] != s: self._seit[g] = (s, ts); continue
-                if ts - alt[1] < (10 if c.get("von") == "?" else 4 if self._offen(cid) else 1.5): continue      # "?": der andere meldet es selbst
+                if not alt or alt[0] != s: alt = self._seit[g] = (s, ts, alt[2] if alt else ts)          # (Stand, seit wann so, erste Aenderung)
+                offen = self._offen(cid); ruhig = ts - alt[1]
+                if c.get("von") == "?":                       # der andere meldet es selbst
+                    if ruhig < 45: continue
+                elif not offen and ruhig < 1.5 or offen and ts - self._gesendet.get(g, 0) < 20 * self.sparsam() or offen and ruhig < 5 and ts - alt[2] < 30: continue      # wird noch umgeraeumt
             ort = g not in self._ort_raus or bool(a)
-            def fertig(g=g, s=s, ort=ort): self.stand[g] = s; self._seit.pop(g, None); self._antwort.pop(g, None); self._ort_raus.add(g) if ort else None
+            def fertig(g=g, s=s, ort=ort): self._gesendet[g] = time.time(); self.stand[g] = s; self._seit.pop(g, None); self._antwort.pop(g, None); self._ort_raus.add(g) if ort else None
             out.append(("L" + g, {"L": self._voll(cid, c, ort)}, fertig))
         if self._bitte:
             b = [g for g, t in self._bitte.items() if ts - t[0] > 3 and t[1] < 3][:20]
@@ -209,7 +213,10 @@ class Team:
         st, eilig = self._mein_status(jetzt); s = hashlib.md5(json.dumps(st, sort_keys=True).encode()).hexdigest()
         if s != self._status:
             if not self._status_neu or self._status_neu[0] != eilig: self._status_neu = (eilig, ts)
-        if s != self._status and ts - self._status_neu[1] >= 6 and (ts - self._status_zeit >= (12 if eilig != getattr(self, "_eilig", None) else 90)) or ts - self._status_zeit > 600:
+        alt = getattr(self, "_eilig", None) or (None, None); spar = self.sparsam()
+        takt = 12 if eilig[0] != alt[0] else 60 * spar if eilig[1] != alt[1] else 150 * spar       # Tisch/Grow sofort, Tasche jede Minute, Rest selten
+        lohnt = s != self._status and ts - self._status_neu[1] >= 6 and ts - self._status_zeit >= takt
+        if lohnt or ts - self._status_zeit > 720 or s != self._status and any(x[0][0] == "L" for x in out):          # sonst faehrt er mit, wenn ohnehin etwas hinausgeht
             def fertig(s=s, eilig=eilig): self._status = s; self._status_zeit = time.time(); self._eilig = eilig; self._status_neu = None
             out.append(("S", {"S": st}, fertig))
         for p in self.post[:3]: out.append(("P", p, lambda p=p: self.post.remove(p)))
@@ -226,8 +233,7 @@ class Team:
         st = {"b": bedarf_offen(E), "t": tasche, "ich": name_packen(self.S.state.get("ich")),
               "T": {"o": name_packen(R.cfg.get("tisch_wer")), "r": R.tisch_stand(), "p": {k: int(v + versatz) if v else 0 for k, v in self.S.state.get("packtisch", {}).items() if v is not None}}}
         if g: st["g"] = {"s": int(g + versatz), "z": [int(x) for x in E.grow.zyklen()]}
-        # sofort wichtig: Tisch, Grow und Tasche – der Rest hat Zeit
-        return st, json.dumps([st["T"]["r"], tasche, st.get("g", {}).get("s")], sort_keys=True)
+        return st, (json.dumps([st["T"]["r"], st.get("g", {}).get("s")], sort_keys=True), json.dumps(tasche, sort_keys=True))
 
     # ---------- Nachricht -> Lager ----------
     def empfangen(self, wer, name, teile, zeit):
@@ -369,6 +375,7 @@ class Team:
             if g != c["gid"]: self.stand.pop(g, None)
             if g in self._antwort and d["t"] >= c.get("zeit", 0) and orte: self._antwort.pop(g)       # hat schon jemand beantwortet
         self.stand[c["gid"]] = self._summe(d); self.neu = True; self.E.dirty = True
+        if d.get("v") == "?" and c.get("von") == self.wer: self.stand.pop(c["gid"])            # er weiss nicht, wer es war: ich -> melden
 
     def _t_X(self, wer, d, zeit, jetzt):
         C = self.S.state["container"]; gruft = self.S.state.setdefault("gruft", {})
@@ -392,7 +399,7 @@ class Team:
             if not c.get("gid") or not c.get("zeit") or not self._teilbar(cid, c): continue
             t = max((float(h.get(g, 0)) for g in {c["gid"], *c.get("auch", [])}), default=0)
             if int(c["zeit"]) > t: self._antwort[c["gid"]] = {"ab": time.time() + 1 + 8 * rang}
-        self._status_zeit = min(self._status_zeit, time.time() - 595 + 2 * rang)       # auch den eigenen Status bald schicken
+        self._status_zeit = min(self._status_zeit, time.time() - 715 + 2 * rang)       # auch den eigenen Status bald schicken
         if d.get("x") is not None and set(self.S.state.get("gruft", {})) - set(d["x"]): self.gruft_raus.clear()
 
     def _t_F(self, wer, d, zeit, jetzt):
