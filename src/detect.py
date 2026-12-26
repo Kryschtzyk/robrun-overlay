@@ -97,7 +97,9 @@ def estimate_pitch(V, H, guess):
 def find_grids(img, pitch_guess=None, box=None):
     """box=(x0, y0, x1, y1): nur diesen Ausschnitt durchsuchen (Koordinaten im Ergebnis gelten fuers ganze Bild)."""
     if box is not None:
-        x0, y0, x1, y1 = box; gs = _find(np.ascontiguousarray(img[y0:y1, x0:x1]), pitch_guess, img.shape[0])
+        x0, y0, x1, y1 = box
+        if x1 - x0 < 60 or y1 - y0 < 60: return []          # Ausschnitt liegt (fast) ausserhalb des Bildes
+        gs = _find(np.ascontiguousarray(img[y0:y1, x0:x1]), pitch_guess, img.shape[0])
         for g in gs:
             g["xlines"] = [(int(a + x0), int(b + x0)) for a, b in g["xlines"]]; g["ylines"] = [(int(a + y0), int(b + y0)) for a, b in g["ylines"]]
         return gs
