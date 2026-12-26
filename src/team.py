@@ -90,7 +90,7 @@ class Team:
     def zustand(self): return {"leute": self.leute, "stand": self.stand, "verlauf": self.verlauf[-300:], "gruft_raus": self.gruft_raus, "ort_raus": sorted(self._ort_raus)}
 
     # ---------- Leute ----------
-    def name(self, wer): return "Du" if wer == self.wer else "Mitspieler" if wer == "?" else (self.leute.get(wer) or {}).get("name", "?")
+    def name(self, wer): return "Du" if wer == self.wer else "jemand ohne Overlay" if wer in ("?", "-") else (self.leute.get(wer) or {}).get("name", "?")
 
     def wer_ist(self, besitzer):
         """Namensbild unter einem Behaelter -> Mitspieler {wer, name}; None = ich selbst oder unbekannt."""
@@ -202,7 +202,7 @@ class Team:
                 if not alt or alt[0] != s: alt = self._seit[g] = (s, ts, alt[2] if alt else ts)          # (Stand, seit wann so, erste Aenderung)
                 offen = self._offen(cid); ruhig = ts - alt[1]
                 if c.get("von") == "?":                       # der andere meldet es selbst
-                    if ruhig < 45: continue
+                    if ruhig < (45 if any(self.online(w, jetzt) for w in self.leute) else 1.5): continue
                 elif not offen and ruhig < 1.5 or offen and ts - self._gesendet.get(g, 0) < 20 * self.sparsam() or offen and ruhig < 5 and ts - alt[2] < 30: continue      # wird noch umgeraeumt
             ort = g not in self._ort_raus or bool(a)
             def fertig(g=g, s=s, ort=ort): self._gesendet[g] = time.time(); self.stand[g] = s; self._seit.pop(g, None); self._antwort.pop(g, None); self._ort_raus.add(g) if ort else None
@@ -351,10 +351,10 @@ class Team:
         offen = self._offen(cid)
         if offen and not c.get("zeilen_gesamt"): c["gesehen"] = round(jetzt, 1)                   # steht gerade vor mir: mein Bildschirm hat recht
         if offen and c.get("zeilen_gesamt") and d["t"] > c.get("zeit", 0): self._spaeter[d["g"]] = (wer, d, zeit); return      # nur ein Teil sichtbar -> nach dem Schliessen
-        if c.get("von") == "?" and d.get("v") not in (None, "?") and c.get("items") == d["i"]:         # jetzt wissen wir, wer es war
-            c["von"] = str(d["v"])[:16]
+        if c.get("von") in ("?", "-") and d.get("v") not in (None, "?", "-") and c.get("items") == d["i"] and (c["von"] == "?" or d["t"] <= c.get("zeit", 0)):         # jetzt wissen wir, wer es war
+            unklar, c["von"] = c["von"], str(d["v"])[:16]
             for e in self.verlauf[-20:]:
-                if e["w"] == "?" and e["g"] in (c["gid"], *c.get("auch", [])): e["w"], e["n"] = c["von"], self.name(c["von"])
+                if e["w"] == unklar and abs(e["z"] - d["t"]) < 120 and e["g"] in (c["gid"], *c.get("auch", [])): e["w"], e["n"] = c["von"], self.name(c["von"])
         meins = max(c.get("zeit", 0), c.get("gesehen", 0)); anders = c.get("items") != d["i"] or bool(plan) and (c.get("zellen") or {}) != plan
         if (d["t"], str(d.get("v"))) > (c.get("zeit", 0), str(c.get("von"))) and d["t"] <= meins and anders: c["zeit"] = c["gesehen"]; c["von"] = c.get("von") or self.wer      # veraltet: ich habe es spaeter gesehen
         elif d["t"] > meins or (d["t"], str(d.get("v"))) > (meins, str(c.get("von"))):
@@ -365,7 +365,7 @@ class Team:
                 if self.wer in (c.get("kennt") or ()) and von != self.wer:
                     n = netto(c.get("neu") or {}, plus, minus); n["von"], n["z"] = von, d["t"]; c["neu"] = n
                     if not n["p"] and not n["m"]: c.pop("neu")
-            if von == "?" and not (plus or minus): von = c.get("von") or von
+            if von in ("?", "-") and not (plus or minus): von = c.get("von") or von
             c["items"], c["zeit"], c["von"] = d["i"], d["t"], von; c["zuletzt"] = time.strftime("%Y-%m-%d %H:%M", time.localtime(d["t"] - S.uhr() + time.time()))
             if plan: c["zellen"] = plan
             else: c.pop("zellen", None)

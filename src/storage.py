@@ -459,7 +459,8 @@ class Storage:
             else: z[k] = [iid, z[k][1] - weg]
             if n <= 0: break
 
-    ANDERER = "?"                 # geaendert, waehrend ich davorstand – aber nicht von mir
+    ANDERER = "?"                 # geaendert, waehrend ich davorstand – aber nicht von mir (der Mitspieler meldet es gleich selbst)
+    VORGEFUNDEN = "-"             # beim Oeffnen schon anders als zuletzt bekannt
 
     def _vermerken(self, cid, alt, neu, von=None):
         """Geaendert: Zeit und Person festhalten, Unterschied fuer den Team-Verlauf."""

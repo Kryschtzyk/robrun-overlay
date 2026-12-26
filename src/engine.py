@@ -612,12 +612,12 @@ class Engine:
         for r in result["grids"]:
             cid = r.get("container"); c = self.storage.state["container"].get(cid) if cid not in (None, "tasche", self.storage.FREMD) else None
             if not c or r.get("tisch"): continue
-            if c.get("von") and c["von"] != self.storage.wer and c.get("zeit") and r.get("schild"): r["schild"]["text"] += f" · {self.team.name(c['von'])} {vor(jetzt - c['zeit'])}"
+            if c.get("von") and c["von"] not in (self.storage.wer, "?", "-") and c.get("zeit") and r.get("schild"): r["schild"]["text"] += f" · {self.team.name(c['von'])} {vor(jetzt - c['zeit'])}"
             n = r["grid"].get("neu")
             if n:
                 liste = lambda m, z: [f"{z}{k} {self._name(i)}" for i, k in sorted(m.items(), key=lambda e: -(self.values.get(e[0]) or 0) * e[1])]
                 teile = liste(n.get("p") or {}, "+") + liste(n.get("m") or {}, "−")
-                if teile: result["neu"] = (f"{self.team.name(n.get('von'))} war hier ({vor(jetzt - n['z'])})", teile)
+                if teile: wer = self.team.name(n.get("von")); result["neu"] = (f"{wer[:1].upper()}{wer[1:]} war hier ({vor(jetzt - n['z'])})", teile)
 
     def _name(self, iid):
         m = self.catalog.get(iid) or {}; return m.get("name_de") or m.get("name") or iid
@@ -667,7 +667,9 @@ class Engine:
         tasche_alt = dict((C.get("tasche") or {}).get("items") or {}); tasche_neu = next((s[1] for s in stand if s[0] == "tasche"), tasche_alt)
         for cid, agg, si, n, einzeln in sorted(stand, key=lambda s: s[0] == "tasche"):
             c = C.get(cid); von = None
-            if cid != "tasche" and self.team and cid in self._offen_seit and c is not None:       # lag schon offen und aendert sich: war ich das?
+            if cid != "tasche" and self.team and c is not None and cid not in self._offen_seit and c.get("zeit") and c.get("items") != agg and not si: von = self.storage.VORGEFUNDEN      # schon beim Oeffnen anders als zuletzt gesehen
+            elif cid != "tasche" and self.team and c is not None and cid not in self._offen_seit and c.get("zeit"): von = c.get("von")          # beim Oeffnen nur anders angeordnet: kein neuer Verursacher
+            elif cid != "tasche" and self.team and cid in self._offen_seit and c is not None:       # lag schon offen und aendert sich: war ich das?
                 d = {k: agg.get(k, 0) - c.get("items", {}).get(k, 0) for k in {*agg, *c.get("items", {})}}; d = {k: v for k, v in d.items() if v}
                 if d and not si and not any((tasche_neu.get(k, 0) - tasche_alt.get(k, 0)) * v < 0 for k, v in d.items()): von = self.storage.ANDERER
             self._offen_seit.setdefault(cid, time.time())
@@ -856,6 +858,7 @@ class Engine:
                     else: cid = self.storage.bekannter_fremder(sig, g.get("owner")) or self.storage.fremder()
                 g["cid"] = cid; c = self.storage.state["container"].get(cid, {})
                 if g.get("besitzer") and cid != self.storage.FREMD: c["besitzer"] = g["besitzer"]
+                self.__dict__.setdefault("_offen_seit", {}).pop(cid, None)            # beginnt eine neue Oeffnung
                 g["neu"] = c.pop("neu", None); c.pop("fern", None)          # was Mitspieler seit deinem letzten Besuch geaendert haben
                 wie, w = getattr(self.storage, "last_match", None) or ("?", {})
                 c = self.storage.state["container"].get(cid, {})
