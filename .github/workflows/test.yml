@@ -22,7 +22,8 @@ jobs:
         run: |
           export HOME=$RUNNER_TEMP/h ROBRUN_QUELLE=file://$PWD/server; mkdir -p "$HOME"; docker version --format '{{.Server.Version}}'
           python3 -m http.server 8123 --bind 0.0.0.0 >/dev/null 2>&1 & sleep 1           # steht fuer Home Assistant auf dem Mini-PC
-          (timeout 90 bash server/einrichten.sh || true) | tee /tmp/aus | sed 's#https://login[^ ]*#[Anmeldelink]#'
+          sudo apt-get install -y gawk >/dev/null; for i in $(seq 1 60); do sudo ip link add rt$i type dummy; sudo ip addr add 172.31.$i.1/24 dev rt$i; sudo ip link set rt$i up; done       # viele Netze wie auf einem Mini-PC mit viel Docker
+          (cat server/einrichten.sh | timeout 90 bash || true) | tee /tmp/aus | sed 's#https://login[^ ]*#[Anmeldelink]#'
           grep -q 'Abgeschottet' /tmp/aus; grep -q 'login.tailscale.com' /tmp/aus
           innen() { docker exec robrun-server python -c "import socket; socket.create_connection(('$1', $2), 2)" 2>/dev/null; }
           for z in "$(hostname -I | cut -d' ' -f1) 8123" "172.17.0.1 8123" "$(docker network inspect robrun-server_innen --format '{{(index .IPAM.Config 0).Gateway}}') 8123" "$(docker network inspect robrun-server_aussen --format '{{(index .IPAM.Config 0).Gateway}}') 8123" "1.1.1.1 443"; do if innen $z; then echo "ERREICHBAR: $z"; exit 1; else echo "gesperrt: $z"; fi; done

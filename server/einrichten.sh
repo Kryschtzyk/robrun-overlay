@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Richtet den RobRun-Server auf dem Mini-PC ein (Ubuntu mit Docker, eigenes Tailscale-Konto). Noch einmal ausfuehren = aktualisieren.
 #   Abschalten:  bash ~/robrun-server/einrichten.sh aus     (Logs und Anmeldung bleiben erhalten)
-set -euo pipefail
+set -Eeuo pipefail
+trap 'z=$?; printf "\033[31mAbgebrochen in Zeile %s (Fehler %s): %s\033[0m\nSchick mir bitte diese Zeile.\n" "$LINENO" "$z" "$BASH_COMMAND"' ERR
 ZWEIG="${ROBRUN_ZWEIG:-main}"; QUELLE="${ROBRUN_QUELLE:-https://raw.githubusercontent.com/Kryschtzyk/robrun-overlay/$ZWEIG/server}"
 ORDNER="$HOME/robrun-server"
 rot() { printf '\033[31m%s\033[0m\n' "$*"; }; gruen() { printf '\033[32m%s\033[0m\n' "$*"; }; ende() { rot "$*"; exit 1; }
@@ -36,10 +37,12 @@ main() {
 
   echo "2/4  Server starten"
   (cd "$ORDNER" && $D compose up -d --pull always)
-  innen() { $D exec robrun-server python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8791/v1/health', timeout=3).read().decode())" 2>/dev/null | grep -q '"robrun"'; }
+  innen() { $D exec robrun-server python -c "import urllib.request as u; assert b'robrun' in u.urlopen('http://127.0.0.1:8791/v1/health', timeout=3).read()" >/dev/null 2>&1; }
   for _ in $(seq 1 30); do innen && break; sleep 1; done; innen || { (cd "$ORDNER" && $D compose logs --tail 20); ende "Der Server antwortet nicht. Schick mir bitte die Zeilen darüber."; }
   # Kommt der Server irgendwohin, wo er nicht hin soll? (Internet, Router, Mini-PC)
-  router="$(ip route 2>/dev/null | awk '/^default/ {print $3; exit}')"; ich="$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)"
+  echo "     Prüfe die Abschottung (bis zu 30 Sekunden) …"
+  router="$(python3 -c 'import subprocess,json; print((json.loads(subprocess.run(["ip","-j","-4","route","show","default"],capture_output=True,text=True).stdout or "[]") or [{}])[0].get("gateway",""))' 2>/dev/null || true)"
+  ich="$(python3 -c 'import socket; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.connect(("1.1.1.1",53)); print(s.getsockname()[0])' 2>/dev/null || true)"
   if $D exec robrun-server python -c '
 import socket, sys
 offen = []
@@ -51,7 +54,7 @@ print(" ".join(offen)); sys.exit(bool(offen))' 1.1.1.1 "$router" "$ich"; then gr
   else (cd "$ORDNER" && $D compose down); ende "Die Abschottung greift nicht (oben steht, was erreichbar war). Zur Sicherheit wieder abgeschaltet."; fi
 
   echo "3/4  Eigenes Tailscale-Gerät „robrun-overlay“ anmelden"
-  link=""
+  echo "     Warte auf Tailscale …"; link=""
   for _ in $(seq 1 300); do
     [ "$(feld BackendState)" = Running ] && break
     neu="$(feld AuthURL)"; if [ -n "$neu" ] && [ "$neu" != "$link" ]; then link="$neu"; echo; echo "     Diesen Link öffnen und das Gerät bestätigen (danach geht es hier von selbst weiter):"; gruen "     $link"; echo; fi
@@ -64,7 +67,7 @@ print(" ".join(offen)); sys.exit(bool(offen))' 1.1.1.1 "$router" "$ich"; then gr
   ok=""
   for _ in $(seq 1 60); do
     ip="$(curl -fsS -m 8 "https://dns.google/resolve?name=$NAME&type=A" 2>/dev/null | python3 -c 'import json,sys; print(next((a["data"] for a in json.load(sys.stdin).get("Answer", []) if a["type"] == 1), ""))' 2>/dev/null || true)"
-    if [ -n "$ip" ] && curl -fsS -m 15 --resolve "$NAME:443:$ip" "https://$NAME/v1/health" 2>/dev/null | grep -q '"robrun"'; then ok=1; break; fi
+    if [ -n "$ip" ] && [[ "$(curl -fsS -m 15 --resolve "$NAME:443:$ip" "https://$NAME/v1/health" 2>/dev/null || true)" == *robrun* ]]; then ok=1; break; fi
     printf '.'; sleep 10
   done; echo
   if [ -n "$ok" ]; then gruen "Fertig, der Server ist aus dem Internet erreichbar."
@@ -73,4 +76,4 @@ print(" ".join(offen)); sys.exit(bool(offen))' 1.1.1.1 "$router" "$ich"; then gr
   echo; echo "Logs ansehen (nur mit deinem Tailscale):"; echo "    https://$NAME:10443"; echo "    oder im Ordner $ORDNER/daten/logs"
   echo; echo "Einmalig noch: login.tailscale.com → Machines → robrun-overlay → … → „Disable key expiry“, sonst meldet sich das Gerät nach einem halben Jahr ab."
 }
-main "$@"
+main "$@" </dev/null
