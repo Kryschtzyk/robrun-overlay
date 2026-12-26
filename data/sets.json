@@ -1,0 +1,831 @@
+{
+ "_info": "Sammlungen laut https://metaforge.app/rob-run/de/collections (Stand 2026-12-18).",
+ "regeln": {
+  "standard_pro_farbe": {
+   "grau": "egal",
+   "gruen": "weg",
+   "lila": "weg",
+   "gold": "behalten",
+   "rot": "behalten"
+  },
+  "item_overrides": {},
+  "unbekannt": "gelb_markieren",
+  "standard_pro_gruppe": {
+   "Keys & Tools": "behalten",
+   "Weapons": "egal",
+   "Ammo & Grenades": "egal",
+   "Medicine": "egal",
+   "Armor & Bags": "egal",
+   "Drugs": "egal",
+   "Base Building": "behalten",
+   "Car Upgrades": "behalten"
+  },
+  "standard_pro_kategorie": {
+   "Valuables": "behalten",
+   "Cash": "behalten"
+  }
+ },
+ "fortschritt": {},
+ "sets": [
+  {
+   "id": "500k-1",
+   "stufe": "Kiste mit einzigartiger Sammlung",
+   "reward": 500000,
+   "farbe": "gold",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "nightfall-collectible-knife",
+     "need": 1
+    },
+    {
+     "item": "skydragon-lighter",
+     "need": 1
+    },
+    {
+     "item": "duchee-perfume",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "500k-2",
+   "stufe": "Kiste mit einzigartiger Sammlung",
+   "reward": 500000,
+   "farbe": "gold",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "high-precision-stove",
+     "need": 1
+    },
+    {
+     "item": "jokers-choice-deck",
+     "need": 1
+    },
+    {
+     "item": "refined-gunpowder-kit",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "500k-3",
+   "stufe": "Kiste mit einzigartiger Sammlung",
+   "reward": 500000,
+   "farbe": "gold",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "mask-comic-book",
+     "need": 1
+    },
+    {
+     "item": "penarai-necklace",
+     "need": 1
+    },
+    {
+     "item": "royal-motors-emblem",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "500k-4",
+   "stufe": "Kiste mit einzigartiger Sammlung",
+   "reward": 500000,
+   "farbe": "gold",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "premium-car-compressor",
+     "need": 1
+    },
+    {
+     "item": "tuver-phone",
+     "need": 1
+    },
+    {
+     "item": "modern-tactical-binoculars",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "500k-5",
+   "stufe": "Kiste mit einzigartiger Sammlung",
+   "reward": 500000,
+   "farbe": "gold",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "collectitoy-x-ta",
+     "need": 1
+    },
+    {
+     "item": "premium-dashcam",
+     "need": 1
+    },
+    {
+     "item": "eason-mckinley-card",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "500k-6",
+   "stufe": "Kiste mit einzigartiger Sammlung",
+   "reward": 500000,
+   "farbe": "gold",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "krystal-authority-bottle",
+     "need": 1
+    },
+    {
+     "item": "polex-watch",
+     "need": 1
+    },
+    {
+     "item": "playgirl-condoms",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "500k-7",
+   "stufe": "Kiste mit einzigartiger Sammlung",
+   "reward": 500000,
+   "farbe": "gold",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "beat-head-headphones",
+     "need": 1
+    },
+    {
+     "item": "tactical-carabiner",
+     "need": 1
+    },
+    {
+     "item": "drone-controller",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "500k-8",
+   "stufe": "Kiste mit einzigartiger Sammlung",
+   "reward": 500000,
+   "farbe": "gold",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "pd-station-laptop",
+     "need": 1
+    },
+    {
+     "item": "pit-bull-bobblehead",
+     "need": 1
+    },
+    {
+     "item": "pride-ring",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "500k-9",
+   "stufe": "Kiste mit einzigartiger Sammlung",
+   "reward": 500000,
+   "farbe": "gold",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "dental-loupes",
+     "need": 1
+    },
+    {
+     "item": "synthetic-gun-grease",
+     "need": 1
+    },
+    {
+     "item": "collectible-multitool",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "500k-10",
+   "stufe": "Kiste mit einzigartiger Sammlung",
+   "reward": 500000,
+   "farbe": "gold",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "opaline-magazine",
+     "need": 1
+    },
+    {
+     "item": "amina-earrings",
+     "need": 1
+    },
+    {
+     "item": "cosmetic-ampule",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "150k-1",
+   "stufe": "Kiste mit seltener Sammlung",
+   "reward": 150000,
+   "farbe": "lila",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "deity-statue",
+     "need": 1
+    },
+    {
+     "item": "car-perfume",
+     "need": 1
+    },
+    {
+     "item": "racer-keychain",
+     "need": 1
+    }
+   ],
+   "tab": 2
+  },
+  {
+   "id": "150k-2",
+   "stufe": "Kiste mit seltener Sammlung",
+   "reward": 150000,
+   "farbe": "lila",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "professional-gun-cleaning-kit",
+     "need": 1
+    },
+    {
+     "item": "professional-gun-grease",
+     "need": 1
+    },
+    {
+     "item": "ballistic-chronograph",
+     "need": 1
+    }
+   ],
+   "tab": 2
+  },
+  {
+   "id": "150k-3",
+   "stufe": "Kiste mit seltener Sammlung",
+   "reward": 150000,
+   "farbe": "lila",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "digital-soul-comic-book",
+     "need": 1
+    },
+    {
+     "item": "lacrocas-perfume",
+     "need": 1
+    },
+    {
+     "item": "zipit-condoms",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "150k-4",
+   "stufe": "Kiste mit seltener Sammlung",
+   "reward": 150000,
+   "farbe": "lila",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "deity-statue",
+     "need": 1
+    },
+    {
+     "item": "vial-with-liquid",
+     "need": 1
+    },
+    {
+     "item": "glucometer",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "150k-5",
+   "stufe": "Kiste mit seltener Sammlung",
+   "reward": 150000,
+   "farbe": "lila",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "cyber-collectible-knife",
+     "need": 1
+    },
+    {
+     "item": "standard-gunpowder-kit",
+     "need": 1
+    },
+    {
+     "item": "reinforced-carabiner",
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": "150k-6",
+   "stufe": "Kiste mit seltener Sammlung",
+   "reward": 150000,
+   "farbe": "lila",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "collectitoy-3-figure",
+     "need": 1
+    },
+    {
+     "item": "old-huba-cigars",
+     "need": 1
+    },
+    {
+     "item": "mystic-card-chronicles-deck",
+     "need": 1
+    }
+   ],
+   "tab": 2
+  },
+  {
+   "id": "150k-7",
+   "stufe": "Kiste mit seltener Sammlung",
+   "reward": 150000,
+   "farbe": "lila",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "steering-wheel",
+     "need": 1
+    },
+    {
+     "item": "dashcam",
+     "need": 1
+    },
+    {
+     "item": "hubrid-laptop",
+     "need": 1
+    }
+   ],
+   "tab": 2
+  },
+  {
+   "id": "150k-8",
+   "stufe": "Kiste mit seltener Sammlung",
+   "reward": 150000,
+   "farbe": "lila",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "eclipse-bottle",
+     "need": 1
+    },
+    {
+     "item": "penarai-watch",
+     "need": 1
+    },
+    {
+     "item": "refier-necklace",
+     "need": 1
+    }
+   ],
+   "tab": 2
+  },
+  {
+   "id": "150k-9",
+   "stufe": "Kiste mit seltener Sammlung",
+   "reward": 150000,
+   "farbe": "lila",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "ztx-console",
+     "need": 1
+    },
+    {
+     "item": "ds-max-headphones",
+     "need": 1
+    },
+    {
+     "item": "maffi-ring",
+     "need": 1
+    }
+   ],
+   "tab": 2
+  },
+  {
+   "id": "150k-10",
+   "stufe": "Kiste mit seltener Sammlung",
+   "reward": 150000,
+   "farbe": "lila",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "old-pocket-bottle",
+     "need": 4
+    },
+    {
+     "item": "premium-multitool",
+     "need": 1
+    },
+    {
+     "item": "redolive-lighter",
+     "need": 2
+    }
+   ],
+   "tab": 2
+  },
+  {
+   "id": "50k-1",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "vial-with-supplements",
+     "need": 1
+    },
+    {
+     "item": "vial-with-vaccine",
+     "need": 1
+    },
+    {
+     "item": "ophthalmoscope",
+     "need": 1
+    },
+    {
+     "item": "medications",
+     "need": 10
+    }
+   ],
+   "tab": 0
+  },
+  {
+   "id": "50k-2",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "thermometer",
+     "need": 1
+    },
+    {
+     "item": "vial-with-illegal-drug",
+     "need": 1
+    },
+    {
+     "item": "burex-condoms",
+     "need": 1
+    },
+    {
+     "item": "medications",
+     "need": 10
+    }
+   ],
+   "tab": 1
+  },
+  {
+   "id": "50k-3",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "electronics",
+     "need": 10
+    },
+    {
+     "item": "air-p-laptop",
+     "need": 1
+    },
+    {
+     "item": "g-flow-smartphone",
+     "need": 1
+    },
+    {
+     "item": "airheads-headphones",
+     "need": 1
+    }
+   ],
+   "tab": 0
+  },
+  {
+   "id": "50k-4",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "spark-plugs",
+     "need": 1
+    },
+    {
+     "item": "car-headlight",
+     "need": 1
+    },
+    {
+     "item": "dw-04",
+     "need": 1
+    },
+    {
+     "item": "car-parts",
+     "need": 10
+    }
+   ],
+   "tab": 0
+  },
+  {
+   "id": "50k-5",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "cheap-car-stereo",
+     "need": 1
+    },
+    {
+     "item": "affordable-dashcam",
+     "need": 1
+    },
+    {
+     "item": "hanging-dice",
+     "need": 1
+    },
+    {
+     "item": "car-parts",
+     "need": 10
+    }
+   ],
+   "tab": 1
+  },
+  {
+   "id": "50k-6",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "black-pirate-bottle",
+     "need": 1
+    },
+    {
+     "item": "severka-bottle",
+     "need": 1
+    },
+    {
+     "item": "happy-forester-bottle",
+     "need": 1
+    },
+    {
+     "item": "alcohol",
+     "need": 10
+    }
+   ],
+   "tab": 0
+  },
+  {
+   "id": "50k-7",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "fine-wine-bottle",
+     "need": 1
+    },
+    {
+     "item": "diamond-breeze-bottle",
+     "need": 1
+    },
+    {
+     "item": "omega-bottle",
+     "need": 1
+    },
+    {
+     "item": "alcohol",
+     "need": 10
+    }
+   ],
+   "tab": 1
+  },
+  {
+   "id": "50k-8",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "carabiner-set",
+     "need": 10
+    },
+    {
+     "item": "camping-stove",
+     "need": 1
+    },
+    {
+     "item": "snap-snap-lighter",
+     "need": 1
+    },
+    {
+     "item": "steel-carabiner",
+     "need": 1
+    }
+   ],
+   "tab": 1
+  },
+  {
+   "id": "50k-9",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "electronics",
+     "need": 10
+    },
+    {
+     "item": "key-ten-do-console",
+     "need": 1
+    },
+    {
+     "item": "ms-mic-headphones",
+     "need": 1
+    },
+    {
+     "item": "d-max-smartphone",
+     "need": 1
+    }
+   ],
+   "tab": 1
+  },
+  {
+   "id": "50k-10",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "gun-cleaning-kit",
+     "need": 1
+    },
+    {
+     "item": "gun-grease",
+     "need": 1
+    },
+    {
+     "item": "basic-gunpowder-kit",
+     "need": 1
+    },
+    {
+     "item": "weapon-parts",
+     "need": 10
+    }
+   ],
+   "tab": 0
+  },
+  {
+   "id": "50k-11",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "gyroscope",
+     "need": 1
+    },
+    {
+     "item": "modern-compass",
+     "need": 1
+    },
+    {
+     "item": "imperial-collectible-knife",
+     "need": 1
+    },
+    {
+     "item": "weapon-parts",
+     "need": 10
+    }
+   ],
+   "tab": 1
+  },
+  {
+   "id": "50k-12",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "field-ration",
+     "need": 1
+    },
+    {
+     "item": "laser-rangefinder",
+     "need": 1
+    },
+    {
+     "item": "binoculars",
+     "need": 1
+    },
+    {
+     "item": "carabiner-set",
+     "need": 10
+    }
+   ],
+   "tab": 0
+  },
+  {
+   "id": "50k-13",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "sugi-earrings",
+     "need": 1
+    },
+    {
+     "item": "pegiuet-watch",
+     "need": 1
+    },
+    {
+     "item": "chipardi-necklace",
+     "need": 1
+    },
+    {
+     "item": "costume-jewelry",
+     "need": 10
+    }
+   ],
+   "tab": 0
+  },
+  {
+   "id": "50k-14",
+   "stufe": "Sammlungskiste",
+   "reward": 50000,
+   "farbe": "gruen",
+   "aktiv": true,
+   "items": [
+    {
+     "item": "maffi-earrings",
+     "need": 1
+    },
+    {
+     "item": "alon-gia-ring",
+     "need": 1
+    },
+    {
+     "item": "alon-gia-necklace",
+     "need": 1
+    },
+    {
+     "item": "costume-jewelry",
+     "need": 10
+    }
+   ],
+   "tab": 1
+  }
+ ],
+ "nur_tisch_sammlungen": true,
+ "tisch_reiter_frei": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "tisch": {},
+ "tisch_verlauf": []
+}

@@ -1,0 +1,43 @@
+name: Test unter Windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update-Mechanik
+        shell: cmd
+        run: python werkzeug\test_updates.py
+      - name: Installieren wie ein Nutzer (Windows PowerShell 5.1)
+        shell: powershell
+        env:
+          ROBRUN_NICHT_STARTEN: "1"
+        run: |
+          $alt = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RobRun-Overlay-Test\RobRun-Overlay'
+          New-Item -ItemType Directory -Force "$alt\src", "$alt\data" | Out-Null
+          Set-Content "$alt\src\app.py" '' ; Set-Content "$alt\data\settings.json" '{"gruen_max": 7}' -Encoding ASCII
+          irm "https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1" | iex
+      - name: Zweimal starten und nachsehen
+        shell: powershell
+        run: |
+          $z = Join-Path $env:LOCALAPPDATA 'RobRun-Overlay'
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'RobRun-Overlay.lnk'))) { throw 'Verknuepfung fehlt' }
+          if ((Get-Content "$z\data\settings.json" -Raw) -notmatch '"gruen_max": 7') { throw 'alte Einstellungen nicht uebernommen' }
+          Get-ChildItem "$z\data\icons" | Measure-Object | Select-Object Count
+          Start-Process "$z\python\pythonw.exe" -ArgumentList ('-E -s "' + "$z\starter.py" + '"') -WorkingDirectory $z
+          Start-Sleep 60
+          Get-Content "$z\data\scan.log" -Encoding UTF8
+          if (Test-Path "$z\data\fehler.log") { Get-Content "$z\data\fehler.log" -Encoding UTF8; throw 'fehler.log' }
+          if (-not (Get-Process pythonw -ErrorAction SilentlyContinue)) { throw 'laeuft nicht mehr' }
+          if (-not (Select-String -Path "$z\data\scan.log" -Pattern 'App gestartet' -Quiet)) { throw 'nicht gestartet' }
+          if (-not (Select-String -Path "$z\data\scan.log" -Pattern 'Update-Suche: aktuell' -Quiet)) { throw 'Update-Suche ging nicht' }
+          Stop-Process -Name pythonw -Force
+          Start-Process cmd -ArgumentList '/c', "`"$z\start.bat`"" -WorkingDirectory $z
+          Start-Sleep 25
+          if (-not (Get-Process pythonw -ErrorAction SilentlyContinue)) { Get-Content "$z\data\startfehler.txt"; throw 'start.bat startet nicht' }

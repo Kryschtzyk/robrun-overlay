@@ -1,0 +1,48 @@
+{
+ "vorlagen": [
+  {
+   "file": "goldticket.png",
+   "id": "goldticket",
+   "size": [
+    1,
+    1
+   ]
+  },
+  {
+   "file": "autoteile_40.png",
+   "id": "car-parts",
+   "size": [
+    1,
+    1
+   ]
+  },
+  {
+   "file": "geld_buendel.png",
+   "id": "cash",
+   "size": [
+    1,
+    1
+   ]
+  },
+  {
+   "file": "karabiner_klein.png",
+   "id": "carabiner-set",
+   "size": [
+    1,
+    1
+   ]
+  }
+ ],
+ "items": [
+  {
+   "id": "goldticket",
+   "name": "Goldenes Ticket",
+   "rarity": "Epic",
+   "farbe": "lila",
+   "gruppe": "Valuables",
+   "category": "Valuables",
+   "value": 10000,
+   "icon": "../../assets/vorlagen/goldticket.png"
+  }
+ ]
+}

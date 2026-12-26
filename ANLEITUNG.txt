@@ -1,0 +1,64 @@
+﻿ROBRUN-OVERLAY – KURZANLEITUNG
+==============================
+
+Das Overlay liest nur den Bildschirm und zeigt dir an jedem Item, was du damit
+machen kannst. Es greift nicht ins Spiel ein und drückt keine Tasten.
+Es ist aber ein inoffizielles Fan-Tool: Benutzung auf eigene Verantwortung.
+
+
+STARTEN
+
+ 1. "RobRun-Overlay" auf dem Desktop doppelklicken (oder start.bat im Ordner).
+ 2. Im Spiel den randlosen Fenstermodus einstellen.
+ 3. Unten rechts neben der Uhr erscheint ein Symbol. Fertig.
+
+Updates kommen von selbst und werden beim nächsten Start eingespielt. Lager und
+Einstellungen bleiben dabei erhalten.
+
+
+BEIM ERSTEN MAL IM SPIEL
+
+ - Inventar mit TAB öffnen: die Schilder erscheinen.
+ - Sammeltisch öffnen und jeden Reiter einmal anklicken.
+ - Jedes eigene Lager einmal öffnen, damit das Overlay den Bestand kennt.
+ - Hehler einmal öffnen und unter F11 -> Bestand & Lager als "Hehler" festlegen.
+
+
+WAS DIE SCHILDER HEISSEN
+
+ GRÜN    NEHMEN / TISCH   braucht der Sammeltisch gerade
+ BLAU    BEHALTEN         für spätere Sammlungen
+ ORANGE  5 ZU VIEL        5 Stück davon kannst du verkaufen
+ ROT     VERKAUFEN        braucht keine Sammlung, bringt Geld
+ GRAU    WEGWERFEN        kaum etwas wert
+
+
+MIT FREUNDEN VERBINDEN
+
+ F11 -> Freunde: den Code vom Freund einfügen, Haken bei "Sync aktiv" setzen,
+ "Jetzt abgleichen" klicken. Danach seht ihr, was der andere braucht und hat.
+
+
+TASTEN (änderbar unter F11 -> Allgemein)
+
+ F6   Problem festhalten        F8   Item zuordnen
+ F7   Pause                     F10  Bestand aller Lager
+ F11  Einstellungen
+
+
+WENN ETWAS NICHT GEHT
+
+ Beim Start erscheint für 4 Sekunden ein Testbild auf dem Bildschirm und
+ danach unten rechts ein kleiner grüner Punkt.
+
+ - Kein Testbild und kein Punkt zu sehen: Im Spiel "Randloses Fenster"
+   einstellen (nicht "Vollbild").
+ - Punkt ist da, aber beim Inventar passiert nichts: Rechtsklick auf das
+   Symbol neben der Uhr -> "Es wird nichts angezeigt? Hilfe-Datei erstellen",
+   dann ins Spiel wechseln und das Inventar öffnen. Die ZIP liegt danach im
+   Overlay-Ordner. Darin ist ein Bild des Bildschirms.
+ - Startet gar nicht: Das Startfenster zeigt den Grund, Foto schicken.
+ - Item falsch oder "?": bei offenem Inventar F8 drücken und zuordnen.
+
+Zum Entfernen: Symbol unten rechts -> Beenden, dann den Ordner löschen
+(Rechtsklick auf das Symbol -> "Ordner des Overlays öffnen" zeigt ihn).

@@ -1,0 +1,32 @@
+"""Neue Version herausgeben:  python werkzeug/veroeffentlichen.py <schluessel.pem> "Was ist neu"
+Zaehlt die Versionsnummer hoch, schreibt die Pruefsummen, signiert, macht Commit + Marke v<Nummer> und laedt hoch.
+Der geheime Schluessel gehoert NIE in dieses Repository."""
+import base64, hashlib, json, pathlib, subprocess, sys
+R = pathlib.Path(__file__).resolve().parent.parent; sys.path.insert(0, str(R / "src"))
+import updater
+
+VORGABE = {"data/sets.json", "data/fundorte.json", "start.bat", "start_debug.bat"}     # nur anlegen, nie ueberschreiben
+
+def git(*a): return subprocess.run(["git", "-C", str(R), *a], check=True, capture_output=True, text=True).stdout
+
+def main(schluessel, hinweis):
+    dateien = {}
+    git("add", "-A")
+    for p in sorted(git("ls-files").splitlines()):
+        if p in updater.EINZELN or p.startswith(updater.ERLAUBT):
+            e = {"sha": hashlib.sha256((R / p).read_bytes()).hexdigest()}
+            if p in VORGABE or p.startswith("data/learned/"): e["vorgabe"] = True
+            dateien[p] = e
+    for p in dateien:
+        if p.endswith(".py"): compile((R / p).read_text(encoding="utf-8"), p, "exec")
+    nr = updater.installiert(R) + 1
+    daten = json.dumps({"version": nr, "hinweis": hinweis, "laufzeit": updater.LAUFZEIT, "dateien": dateien}, ensure_ascii=False, indent=0)
+    sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", schluessel], input=daten.encode("utf-8"), check=True, capture_output=True).stdout
+    roh = json.dumps({"daten": daten, "signatur": base64.b64encode(sig).decode()}, ensure_ascii=False)
+    updater.lesen(roh.encode("utf-8"))                        # so wie es die Overlays pruefen
+    (R / "version.json").write_text(roh, encoding="utf-8")
+    git("add", "-A"); git("commit", "-m", f"Version {nr}: {hinweis}"); git("tag", f"v{nr}")
+    git("push", "origin", f"v{nr}"); git("push", "origin", "HEAD:main")     # erst die Marke, dann main: so findet jeder die Dateien
+    print(f"Version {nr} ist draussen ({len(dateien)} Dateien)")
+
+if __name__ == "__main__": main(sys.argv[1], sys.argv[2])

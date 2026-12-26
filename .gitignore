@@ -1,0 +1,14 @@
+# nur das Programm gehoert ins Repository, keine persoenlichen Daten
+__pycache__/
+.venv/
+/python/
+/update/
+/data/*
+!/data/items.json
+!/data/digits.json
+!/data/sets.json
+!/data/fundorte.json
+!/data/learned/
+*.pem
+*.key
+*.zip
