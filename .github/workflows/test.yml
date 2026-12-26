@@ -1,14 +1,17 @@
 name: Test unter Windows
 on:
   push:
-    branches: [main]
+    branches: [main, test]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+    env:
+      ORDNER: ${{ github.ref_name == 'test' && 'RobRun-Overlay-Test' || 'RobRun-Overlay' }}
+      SKRIPT: ${{ github.ref_name == 'test' && 'test/install-test.ps1' || 'main/install.ps1' }}
     steps:
       - uses: actions/checkout@v4
       - name: Update-Mechanik
@@ -22,17 +25,22 @@ jobs:
           $alt = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'RobRun-Overlay-Test\RobRun-Overlay'
           New-Item -ItemType Directory -Force "$alt\src", "$alt\data" | Out-Null
           Set-Content "$alt\src\app.py" '' ; Set-Content "$alt\data\settings.json" '{"gruen_max": 7}' -Encoding ASCII
-          irm "https://raw.githubusercontent.com/${{ github.repository }}/main/install.ps1" | iex
+          irm "https://raw.githubusercontent.com/${{ github.repository }}/$env:SKRIPT" | iex
       - name: Speicherfreigabe der Bildschirmaufnahme
         shell: powershell
         run: |
-          & "$env:LOCALAPPDATA\RobRun-Overlay\python\python.exe" -E -s werkzeug\test_aufnahme.py
+          & "$env:LOCALAPPDATA\$env:ORDNER\python\python.exe" -E -s werkzeug\test_aufnahme.py
           if ($LASTEXITCODE -ne 0) { throw 'doppelte Freigabe' }
+      - name: Team ueber den echten Dienst (zwei Spieler)
+        shell: powershell
+        run: |
+          & "$env:LOCALAPPDATA\$env:ORDNER\python\python.exe" -E -s werkzeug\test_team.py
+          if ($LASTEXITCODE -ne 0) { throw 'Team-Test' }
       - name: Zweimal starten und nachsehen
         shell: powershell
         run: |
-          $z = Join-Path $env:LOCALAPPDATA 'RobRun-Overlay'
-          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'RobRun-Overlay.lnk'))) { throw 'Verknuepfung fehlt' }
+          $z = Join-Path $env:LOCALAPPDATA $env:ORDNER
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) "$env:ORDNER.lnk"))) { throw 'Verknuepfung fehlt' }
           if ((Get-Content "$z\data\settings.json" -Raw) -notmatch '"gruen_max": 7') { throw 'alte Einstellungen nicht uebernommen' }
           Get-ChildItem "$z\data\icons" | Measure-Object | Select-Object Count
           Start-Process "$z\python\pythonw.exe" -ArgumentList ('-E -s "' + "$z\starter.py" + '"') -WorkingDirectory $z
@@ -42,6 +50,8 @@ jobs:
           if (-not (Get-Process pythonw -ErrorAction SilentlyContinue)) { Get-Content "$z\data\absturz.log"; throw 'laeuft nicht mehr' }
           if (-not (Select-String -Path "$z\data\scan.log" -Pattern 'App gestartet' -Quiet)) { throw 'nicht gestartet' }
           if (-not (Select-String -Path "$z\data\scan.log" -Pattern 'Update-Suche: aktuell' -Quiet)) { throw 'Update-Suche ging nicht' }
+          Start-Process "$z\python\pythonw.exe" -ArgumentList ('-E -s "' + "$z\starter.py" + '" --still') -WorkingDirectory $z; Start-Sleep 6
+          if (@(Get-Process pythonw).Count -ne 1) { throw 'zweiter Start wurde nicht verhindert' }
           Stop-Process -Name pythonw -Force
           Start-Process cmd -ArgumentList '/c', "`"$z\start.bat`"" -WorkingDirectory $z
           Start-Sleep 25
@@ -49,7 +59,7 @@ jobs:
       - name: Echtes Update aus dem Internet laden und einspielen
         shell: powershell
         run: |
-          $z = Join-Path $env:LOCALAPPDATA 'RobRun-Overlay'
+          $z = Join-Path $env:LOCALAPPDATA $env:ORDNER
           Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
           $v = [IO.File]::ReadAllText("$z\version.json")
           [IO.File]::WriteAllText("$z\version.json", ($v -replace '\\"version\\": \d+', '\"version\": 1'))

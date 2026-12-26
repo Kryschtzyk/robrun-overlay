@@ -43,7 +43,37 @@ class Rules:
                  2: ("Kiste mit seltener Sammlung", 150000, "lila"), 3: ("Kiste mit einzigartiger Sammlung", 500000, "gold")}
     FARBE_TAB = {"gruen": (0, 1), "lila": (2,), "gold": (3,)}
 
-    def sync_table(self, coll):
+    def tisch_von(self, besitzer, ich, gleich):
+        """Wessen Sammeltisch ist offen? -> True, wenn es ein fremder ist und wir unseren eigenen schon kennen (dann nur anzeigen, nichts uebernehmen).
+        gleich(a, b): sind das dieselben Namensbilder? Ein gemeinsamer Tisch in der Base gilt fuer alle, die ihn benutzen."""
+        if not besitzer: return False
+        alt = self.cfg.get("tisch_wer")
+        if alt and not gleich(alt, besitzer):
+            if ich and gleich(alt, ich): return True
+            self.cfg["tisch"] = {}; self.cfg["tisch_zeit"] = {}             # bisher den Tisch eines anderen benutzt -> jetzt gilt dieser
+        self.cfg["tisch_wer"] = besitzer; return False
+
+    def tisch_stand(self):
+        """{reiter: {"z": zeit, "f": farbe, "i": [[item, soll, drin], ...]}} fuer die Mitspieler."""
+        out = {}
+        for tab, sid in self.cfg.get("tisch", {}).items():
+            st = next((x for x in self.cfg["sets"] if x["id"] == sid), None); z = self.cfg.get("tisch_zeit", {}).get(tab)
+            if not st or not z or any(e["item"].startswith("unbekannt:") for e in st["items"]): continue
+            done = self.cfg["fortschritt"].get(sid, {}); out[tab] = {"z": z, "f": st.get("farbe"), "i": [[e["item"], e["need"], min(done.get(e["item"], 0), e["need"])] for e in st["items"]]}
+        return out
+
+    def tisch_uebernehmen(self, reiter):
+        """Neueren Stand desselben Tisches von einem Mitspieler uebernehmen. -> Anzahl geaenderter Reiter"""
+        n = 0; zeit = self.cfg.setdefault("tisch_zeit", {})
+        for tab, r in reiter.items():
+            if tab not in ("0", "1", "2", "3") or r["z"] <= zeit.get(tab, 0) or not r["i"]: continue
+            vorher = (self.cfg.get("tisch", {}).get(tab), dict(self.cfg["fortschritt"].get(self.cfg.get("tisch", {}).get(tab), {})))
+            sid, _ = self.sync_table({"tab": int(tab), "farbe": r["f"], "items": [{"id": i, "need": a, "have": h} for i, a, h in r["i"]]})
+            zeit[tab] = r["z"]; n += vorher != (sid, self.cfg["fortschritt"].get(sid))
+        if n: self.save()
+        return n
+
+    def sync_table(self, coll, fremd=False):
         """Am Tisch gelesene Sammlung uebernehmen. Gibt (set_id, 'neu'|'bekannt'|'unvollstaendig') zurueck."""
         items = coll["items"]
         tisch = self.cfg.setdefault("tisch", {})
@@ -68,6 +98,7 @@ class Rules:
                     m = next((x for x in fehlt if x[1] == e["need"]), None)
                     if m: e["item"] = m[0]; fehlt.remove(m)
         status = "bekannt"
+        if fremd: return hit["id"] if hit else None, "fremd"
         if hit is None:
             stufe, reward, farbe = self.TAB_STUFE.get(coll.get("tab"), ("Sammlung", 0, coll["farbe"]))
             n = 1 + sum(1 for s in self.cfg["sets"] if s["id"].startswith("tisch-"))

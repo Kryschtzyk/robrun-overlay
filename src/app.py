@@ -396,7 +396,7 @@ class Worker(QThread):
 def _signatur(res):
     """Alles, was im Overlay zu sehen ist – aendert sich davon nichts, wird nicht neu gezeichnet."""
     return repr(([(g.get("schild"), [(it.get("id"), it.get("status"), it.get("label"), tuple(it["bbox"]), it.get("tipp"), it.get("je_feld"), it.get("bohrer"), it.get("keep")) for it in g["items"]]) for g in res["grids"]],
-                 res.get("summary"), res.get("session"), res.get("beute"), res.get("legende"), res.get("tisch_panel"), [f["id"] for f in res.get("fehlt_sammlung") or []]))
+                 res.get("summary"), res.get("session"), res.get("beute"), res.get("legende"), res.get("tisch_panel"), [(f["id"], f.get("bei")) for f in res.get("fehlt_sammlung") or []], res.get("neu"), res.get("team")))
 
 
 def _fenster_flags(w, schutz=True):
@@ -673,6 +673,15 @@ class Overlay(QWidget):
             if s.get("sets_komplett"): rows.append(("chips", "Abgabebereit", [self._set_name(x) for x in s["sets_komplett"]]))
             ses = self.res.get("session")
             if ses: rows.append(("note", ses.replace("Session: ", "Session · "), GRY))
+            if self.res.get("team"): rows.append(("team", self.res["team"]))
+        if self.res.get("neu"):                          # das Wichtigste zuerst: Was hat ein Mitspieler hier geaendert?
+            kopf, teile = self.res["neu"]; zeilen = []; f_ = QFontMetrics(f_n); cur = ""
+            for t in teile:
+                if cur and f_.horizontalAdvance(cur + ", " + t) > W - int(30 * k): zeilen.append(cur); cur = t
+                else: cur = cur + ", " + t if cur else t
+            zeilen.append(cur)
+            if len(zeilen) > 4: zeilen = zeilen[:3] + [f"… und {len(', '.join(zeilen[3:]).split(', '))} weitere (F10 → Team-Verlauf)"]
+            rows = [("note", kopf, marken.MARKEN["kumpel"][0])] + [("note", z, QColor(225, 225, 225)) for z in zeilen] + [("sep",)] + rows
         hints = []
         if s.get("neues_lager"): hints.append((taste("taste_menue", "F11"), f"Neues Lager benennen ({', '.join(s['neues_lager'])})"))
         if s.get("neue_behaelter"): hints.append((taste("taste_menue", "F11"), "Typ des neuen Behälters festlegen"))
@@ -691,7 +700,7 @@ class Overlay(QWidget):
                 chip_lines[i] = lines
         h = pad + int(26 * k)
         for i, r in enumerate(rows):
-            h += {"stat": rs, "note": rn, "sep": int(10 * k), "marke": int(27 * k)}.get(r[0], 0)
+            h += {"stat": rs, "note": rn, "team": rn, "sep": int(10 * k), "marke": int(27 * k)}.get(r[0], 0)
             if r[0] == "chips": h += rs + len(chip_lines[i]) * int(24 * k)
         if hints: h += int(8 * k) + len(hints) * int(24 * k)
         h += pad - int(4 * k)
@@ -705,6 +714,12 @@ class Overlay(QWidget):
             if r[0] == "note":
                 p.setFont(f_n); p.setPen(r[2])
                 p.drawText(QRect(x + pad, y, W - 2 * pad, rn), Qt.AlignLeft | Qt.AlignVCenter, QFontMetrics(f_n).elidedText(r[1], Qt.ElideRight, W - 2 * pad))
+                y += rn; continue
+            if r[0] == "team":          # Team · ● Max  ○ Ben
+                p.setFont(f_n); fm_ = QFontMetrics(f_n); cx = x + pad; p.setPen(GRY); p.drawText(QRect(cx, y, W, rn), Qt.AlignLeft | Qt.AlignVCenter, "Team"); cx += fm_.horizontalAdvance("Team") + int(12 * k)
+                for name, on in r[1][:4]:
+                    d = int(7 * k); p.setPen(Qt.NoPen if on else QPen(GRY, 1)); p.setBrush(GRN if on else Qt.NoBrush); p.drawEllipse(cx, y + (rn - d) // 2, d, d); cx += d + int(5 * k)
+                    t = fm_.elidedText(name, Qt.ElideRight, int(95 * k)); p.setPen(QColor(225, 225, 225) if on else GRY); p.drawText(QRect(cx, y, W, rn), Qt.AlignLeft | Qt.AlignVCenter, t); cx += fm_.horizontalAdvance(t) + int(14 * k)
                 y += rn; continue
             if r[0] == "marke":         # Schild wie auf dem Item + was es heisst
                 hm = int(27 * k); hs = int(19 * k); marken.schild(p, x + pad, y + (hm - hs) // 2, r[1], None, hs, int(108 * k))
@@ -779,8 +794,12 @@ class Overlay(QWidget):
                 pm = self._bild(r["bild"], ic - int(4 * k))
                 if not pm.isNull(): p.drawPixmap(cx + (ic - pm.width()) // 2, cy + (rh - pm.height()) // 2, pm)
             tw = colw - ic - int(14 * k)
-            p.setPen(QColor(225, 225, 225))
-            p.drawText(QRect(cx + ic + int(7 * k), cy, tw, rh), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(r["name"], Qt.ElideRight, tw))
+            p.setPen(QColor(225, 225, 225)); tx = cx + ic + int(7 * k)
+            if r.get("bei"):          # ein Clan-Mitglied hat es uebrig
+                p.drawText(QRect(tx, cy + int(2 * k), tw, rh // 2), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(r["name"], Qt.ElideRight, tw)); p.setPen(marken.MARKEN["kumpel"][0])
+                b = r["bei"]; t = f"{b[0]} hat es übrig" if len(b) == 1 else f"{len(b)} im Clan haben es übrig"
+                p.drawText(QRect(tx, cy + rh // 2 - int(1 * k), tw, rh // 2), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(t, Qt.ElideRight, tw))
+            else: p.drawText(QRect(tx, cy, tw, rh), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(r["name"], Qt.ElideRight, tw))
         if len(zeigen) < len(lst):
             p.setPen(QColor(150, 150, 150))
             p.drawText(QRect(x + pad, y + ((len(zeigen) + 1) // 2) * rh, W - 2 * pad, int(20 * k)), Qt.AlignLeft | Qt.AlignVCenter,
@@ -993,6 +1012,7 @@ def main():
     appsettings.umstellen(); status = StatusAnzeige(cap_rect); overlay = Overlay(cap_rect, status)
     worker = Worker(engine, lock); worker.result.connect(overlay.set_result)
     from sync import Sync
+    engine.sichtbar = lambda: worker.visible
     sync = Sync(engine, lock, log); engine.sync = sync; sync.start()
     overlay.grow = status.grow = engine.grow; status.tick()
     import updater
@@ -1032,6 +1052,7 @@ def main():
             a_upd.setText(f"Update {nr} jetzt einspielen (startet neu)" if z == "bereit" else f"Nach Updates suchen  (Version {updates.version})")
     tisch_gemeldet = set()
     grow_timer = QTimer(); grow_timer.timeout.connect(grow_tick); grow_timer.start(1000)
+    if updater.kanal() == "test": log("TESTVERSION")
     tray = QSystemTrayIcon(tray_icon()); tray.setToolTip("RobRun Inventar-Overlay")
     menu = QMenu(); windows = {}
 
@@ -1105,7 +1126,7 @@ def main():
         QTimer.singleShot(8000, lambda: threading.Thread(target=machen, daemon=True).start())
     a_hilfe.triggered.connect(hilfe)
     a_test = QAction("Overlay testen (5 s)"); a_test.triggered.connect(lambda: (log("Overlay-Test"), overlay.test()))
-    a_upd = QAction(f"Nach Updates suchen  (Version {updates.version})")
+    test = " TEST" if updater.kanal() == "test" else ""; a_upd = QAction(f"Nach Updates suchen  (Version {updates.version}{test})")
     def update_klick():
         if not (updates.stand and updates.stand[0] == "bereit"): updates.jetzt(); return
         import subprocess
@@ -1121,7 +1142,8 @@ def main():
     a_grow.triggered.connect(grow_start)
     a_quit = QAction("Beenden")
     def quit_app():
-        log("Beendet"); worker.running = False; worker.wait(2000); tray.hide(); app.quit()
+        log("Beendet"); worker.running = False; worker.wait(2000); tray.hide()
+        t = threading.Thread(target=sync.tschuess, daemon=True); t.start(); t.join(4); app.quit()       # letzten Stand noch an das Team geben
     a_quit.triggered.connect(quit_app)
     for a in (a_dash, a_set, a_grow, a_test, a_hilfe, a_scan, a_icons, a_ordner, a_upd, a_pause): menu.addAction(a)
     menu.addSeparator(); menu.addAction(a_quit)

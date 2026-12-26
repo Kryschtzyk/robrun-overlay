@@ -27,8 +27,12 @@ DEFAULTS = {
     "taste_diagnose": "F6",                         # Problem festhalten (Bild + Ergebnis fuer die Fehlersuche)
     "taste_pause": "F7",                            # Overlay pausieren / fortsetzen
     "bestand_fenster": None,                        # gemerkte Position/Groesse des Bestands-Fensters                           # Lernmodus (unbekannte Items zuordnen)
-    "sync_aktiv": False,                            # Freunde-Sync (ntfy.sh, gemeinsamer Code)
+    "sync_aktiv": False,                            # Team: gemeinsame Lager (ntfy.sh, gemeinsamer Code)
     "sync_code": "",
+    "clan_aktiv": False, "clan_code": "",           # Clan: nur Bedarf und Ueberschuss
+    "clan_marken": False,                           # Clan-Bedarf auch im Inventar markieren
+    "team_gemeinsam": {},                           # {Kennung: True/False} von Hand festgelegt, sonst automatisch
+    "grow_team": True,                              # Ernte eines Mitspielers im gemeinsamen Grow Room startet auch deinen Timer
     "sync_name": "",                                # Name, unter dem der Freund dich sieht (leer = Windows-Benutzername)
     "hehler_bonus_prozent": 50,
     "auto_update": True,                            # neue Versionen von GitHub laden, eingespielt beim naechsten Start

@@ -3,7 +3,7 @@ import sys
 from PySide6.QtCore import Qt, QPoint, Signal, QTimer
 from PySide6.QtGui import QPainter, QColor, QFont, QPainterPath, QPen
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QSizeGrip,
-                               QButtonGroup, QFrame)
+                               QButtonGroup, QFrame, QScrollArea)
 
 ACCENT = "#C8F03C"          # Lindgruen wie die aktiven Spiel-Reiter
 BG = (18, 19, 21)           # Panel-Hintergrund
@@ -115,6 +115,9 @@ class NavTabs(QWidget):
         self.group = QButtonGroup(self); self.group.setExclusive(True); self.group.idClicked.connect(self.setCurrentIndex)
 
     def addTab(self, widget, title):
+        if widget.minimumSizeHint().height() > 560:          # lange Seite: scrollen, damit das Fenster auch auf 1080p-Bildschirme passt
+            r = QScrollArea(); r.setWidget(widget); r.setWidgetResizable(True); r.setFrameShape(QFrame.NoFrame); r.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            r.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget#seite { background: transparent; }"); widget.setObjectName("seite"); widget = r
         i = self.stack.addWidget(widget)
         b = QPushButton(title.upper()); b.setObjectName("nav"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
         self.group.addButton(b, i); self.side.insertWidget(self.side.count() - 1, b)

@@ -57,7 +57,14 @@ class Storage:
     def __init__(self, path=STATE_FILE):
         self.path = pathlib.Path(path)
         self.orte_dir = self.path.parent / "orte2"; self._orte = {}
+        self.uhr = time.time                    # gemeinsame Uhrzeit mit den Mitspielern (setzt der Sync)
+        self.wer = ""                           # eigene Kennung im Team; ohne Team leer
+        self.wer_ist = lambda besitzer: None    # Namensbild -> Kennung des Mitspielers (setzt der Sync)
+        self.wer_name = lambda wer: ""          # Kennung -> Name (setzt der Sync)
+        self.aenderungen = []                   # (zeit, cid, plus, minus) fuer den Team-Verlauf
+        self.einzeln = False                    # Teammitglieder haben getrennte Bestaende
         self.spaeter = []                       # Arbeit, die nach dem Anzeigen erledigt werden kann (Ansichten lernen)
+        self.team_taschen = {}                  # {Name: {item: anzahl}} – was Mitspieler gerade bei sich tragen
         self.state = self._laden()
         if self.state.get("ort_version") not in (2, 3, 4, 5):
             # neue Orts-Erkennung (Minikarte) + korrigierte Besitzer-Erkennung: alte, teils falsch zugeordnete Behaelter verwerfen
@@ -187,7 +194,9 @@ class Storage:
         C = self.state["container"]
         for cid in list(C if cids is None else cids):
             if cid == "tasche": continue
-            C.pop(cid, None); self.drop_ort(cid)
+            c = C.pop(cid, None); self.drop_ort(cid)
+            if c and c.get("gid") and self.wer:                  # bewusst geloescht: auch beim Team, sonst kaeme es von dort zurueck
+                for g in [c["gid"], *c.get("auch", [])]: self.state.setdefault("gruft", {})[g] = round(self.uhr(), 1)
         if cids is None:
             for f in self.orte_dir.glob("*.npz*") if self.orte_dir.exists() else []:
                 try: f.unlink()
@@ -198,18 +207,26 @@ class Storage:
     KARTE_GLEICH, KARTE_ANDERS = 0.92, 0.88      # Minikarte: gleiche Stelle / sicher woanders
     SZENE_GLEICH, SZENE_ANDERS = 150, 6          # Hintergrund-Treffer: praktisch gleiches Bild / nichts gemeinsam
 
-    def identify_vehicle(self, sig, owner, items, vt=None):
+    @staticmethod
+    def ist_auto(c): return c.get("typ") == "fahrzeug" or c.get("typ") == "team" and c.get("art") == "fahrzeug"
+
+    @staticmethod
+    def _besitzer_passt(c, besitzer):
+        """Zwei Leute mit demselben Modell: Der Name unter dem Kofferraum unterscheidet sie."""
+        return not besitzer or not c.get("besitzer") or same_name(text_name(c["besitzer"]), text_name(besitzer))
+
+    def identify_vehicle(self, sig, owner, items, vt=None, besitzer=None):
         """Kofferraum: Ort hilft nicht (das Auto faehrt), Inhalt aendert sich staendig -> am Fahrzeugnamen (Titel) erkennen."""
         best = (0.0, None)
         for cid, c in self.state["container"].items():
-            if c.get("typ") != "fahrzeug": continue
+            if not self.ist_auto(c) or not self._besitzer_passt(c, besitzer): continue
             v = same_vehicle(vt, c.get("vtitel")) + 0.03 * (self.similarity(items, c.get("items")) or 0)
             if v > best[0]: best = (v, cid)
         if best[1] and best[0] >= 0.85:
-            self.last_match = ("fahrzeug", {"titel": round(best[0], 2)}); return best[1]
+            self._zu_uns(best[1], owner); self.last_match = ("fahrzeug", {"titel": round(best[0], 2)}); return best[1]
         if vt is None:   # Titel nicht lesbar -> Fahrzeug mit aehnlichem Inhalt (sonst bei leerem Kofferraum: zuletzt benutztes)
             cand = [(self.similarity(items, c.get("items")) or 0, c.get("zuletzt") or "", cid) for cid, c in self.state["container"].items()
-                    if c.get("typ") == "fahrzeug" and c.get("eigen") in (owner, None)]
+                    if c.get("typ") == "fahrzeug" and c.get("eigen") in (owner, None) and self._besitzer_passt(c, besitzer)]
             cand.sort(reverse=True)
             if cand and (cand[0][0] >= 0.5 or not items):
                 if not items: cand.sort(key=lambda t: t[1], reverse=True)
@@ -228,7 +245,7 @@ class Storage:
         Sonst neu anlegen. Neue Ansichten werden nur bei sicherer Zuordnung gelernt (sonst 'verseucht' ein falscher Treffer den Ort)."""
         best = (0.0, None, ""); self.last_vergleich = {}
         C = self.state["container"]
-        moeglich = [cid for cid, c in C.items() if cid not in ("tasche", self.FREMD) and c.get("typ") != "fahrzeug"
+        moeglich = [cid for cid, c in C.items() if cid not in ("tasche", self.FREMD) and not self.ist_auto(c)
                     and (c.get("eigen") == owner or owner is None or c.get("eigen") is None or (owner is True and c.get("eigen") is False))]
         karte = self.karten_vergleich(mp, moeglich)
         # Der Hintergrund-Vergleich ist teuer (~10 ms je Ansicht): nur, wenn die Minikarte nichts Eindeutiges liefert – dann die
@@ -248,7 +265,7 @@ class Storage:
             # gespeichert (z. B. Name mit Clan-Tag nicht erkannt): das gilt nur bei sicher gleichem Ort
             nur_ort = owner is True and c.get("eigen") is False
             if cid in ("tasche", self.FREMD) or (c.get("eigen") != owner and owner is not None and c.get("eigen") is not None and not nur_ort): continue
-            if c.get("typ") == "fahrzeug": continue          # Fahrzeuge werden am Namen erkannt (identify_vehicle)
+            if self.ist_auto(c): continue          # Fahrzeuge werden am Namen erkannt (identify_vehicle)
             k, o = karte.get(cid), szene.get(cid)
             sim = self.similarity(items, c.get("items"))
             if nur_ort and not (k is not None and k >= self.KARTE_GLEICH) and not ((sim or 0) >= 0.6 and min(len(items), len(c.get("items") or {})) >= 3): continue
@@ -281,7 +298,7 @@ class Storage:
             c["eigen"] = None
         if owner is not None and c.get("eigen") is None:      # Besitzer jetzt bekannt -> nachtragen
             c["eigen"] = owner; c["bestand"] = owner is True
-            if c.get("typ") in (None, "neu", "fremd"): c["typ"] = "lager" if owner else "fremd"
+            if c.get("typ") in (None, "neu", "fremd", "team"): c["typ"] = "lager" if owner else "fremd"; c.pop("art", None)
             if owner and self.STANDARDNAME.match(c.get("name", "")): c["name"] = "Mein Lager " + cid.split("-")[-1]
         k, o, sim = self.last_vergleich.get(cid, (None, None, None))
         self.last_match = (wie, {"karte": None if k is None else round(k, 2), "szene": o, "inhalt": None if sim is None else round(sim, 2)})
@@ -293,7 +310,7 @@ class Storage:
                 # nur Reste mit falschem/unbekanntem Besitzer – zwei eigene Behaelter nebeneinander bleiben getrennt
                 if c.get("eigen") is not True or kc.get("eigen") is True or not self.STANDARDNAME.match(kc.get("name", "")): continue
                 if len(kc.get("items") or {}) >= 3 and (s2 or 0) < 0.5: continue        # anderer Inhalt = das Lager daneben, kein Rest
-                del self.state["container"][kid]; self.drop_ort(kid)
+                self._verweis(c, kc); del self.state["container"][kid]; self.drop_ort(kid)
         # veraltete Kopien desselben Lagers entfernen (>= 75 % gleicher Inhalt) – nur wenn der Ort nicht dagegen spricht
         # (Hintergrund hier nicht geprueft -> ohne Karten-Beleg nichts loeschen)
         if items:
@@ -302,7 +319,7 @@ class Storage:
                 if s2 is None or s2 < 0.75: continue
                 k2, o2, _ = self.last_vergleich.get(kid, (None, None, None))
                 if (k2 is not None and k2 < self.KARTE_GLEICH) or (k2 is None and (o2 is None and self.orte(kid)[0] or o2 is not None and o2 < self.SZENE_GLEICH)): continue
-                old = self.state["container"].pop(kid); c = self.state["container"][cid]; self.drop_ort(kid)
+                old = self.state["container"].pop(kid); c = self.state["container"][cid]; self._verweis(c, old); self.drop_ort(kid)
                 if old.get("name") and not old["name"].startswith(("Mein Lager", "Behälter")) and c["name"].startswith(("Mein Lager", "Behälter")):
                     c["name"] = old["name"]
         return cid
@@ -344,6 +361,7 @@ class Storage:
                 A, B = self.state["container"].get(a), self.state["container"].get(b)
                 if not A or not B or A.get("eigen") != B.get("eigen"): continue
                 if "fahrzeug" in (A.get("typ"), B.get("typ")): continue
+                if A.get("gid") and B.get("gid") and set(A.get("kennt") or ()) & set(B.get("kennt") or ()): continue      # ein Mitspieler unterscheidet die beiden
                 sim = self.similarity(A.get("items"), B.get("items"))
                 if sim is not None and sim >= 0.75:
                     (fa, ma), (fb, mb) = self.orte(a), self.orte(b)
@@ -353,7 +371,7 @@ class Storage:
                     K, D = self.state["container"][keep], self.state["container"][drop]
                     if D.get("name") and not D["name"].startswith(("Mein Lager", "Behälter")): K["name"] = D["name"]   # eigenen Namen behalten
                     if D.get("typ") not in (None, "neu", "lager", "fremd"): K["typ"] = D["typ"]
-                    del self.state["container"][drop]; removed.append(drop); self.drop_ort(drop)
+                    self._verweis(K, D); del self.state["container"][drop]; removed.append(drop); self.drop_ort(drop)
         return removed
 
     def identify(self, sig, is_bag=False, owner=None, new=False):
@@ -372,7 +390,9 @@ class Storage:
         cid = f"behaelter-{n}"; self.new_ids = getattr(self, "new_ids", set()) | {cid}
         self.state["container"][cid] = {"name": f"Behälter {n}", "sig": sig_to_hex(sig) if sig is not None else "",
                                         "typ": {True: "lager", False: "fremd"}.get(owner, "neu"), "bestand": owner is True,
-                                        "eigen": owner, "items": {}, "zuletzt": None}
+                                        "eigen": owner, "items": {}, "zuletzt": None, "erst": round(self.uhr(), 1)}
+        belegt = set(self.nummern().values()) - {self.nummer(cid)} if self.wer else set()
+        if self.wer: self.state["container"][cid]["nr"] = next(i for i in range(1, 9999) if i not in belegt)
         if owner is True: self.state["container"][cid]["name"] = f"Mein Lager {n}"
         return cid
 
@@ -383,7 +403,72 @@ class Storage:
         if not c: return "neu"
         return c.get("typ") or ("lager" if c.get("bestand") else "neu")
 
-    def update(self, cid, items, values=None):
+    # ---------- Team: gemeinsame Kennung, Nummer und Anzeige-Name ----------
+    @staticmethod
+    def _verweis(bleibt, weg):
+        """Zwei Eintraege waren dasselbe Lager: die Kennung des wegfallenden merken, damit alle im Team sie zusammenfuehren."""
+        g = {x for x in (bleibt.get("gid"), weg.get("gid"), *bleibt.get("auch", []), *weg.get("auch", [])) if x}
+        if g: bleibt["gid"] = min(g); bleibt["auch"] = sorted(g - {bleibt["gid"]})
+        a, b = [(x.get("erst") or 9e12, x.get("nr") or 9999) for x in (bleibt, weg)]          # Nummer des aelteren Eintrags gilt – bei allen gleich
+        if min(a, b)[0] < 9e12: bleibt["erst"] = min(a, b)[0]
+        if min(a, b)[1] < 9999: bleibt["nr"] = min(a, b)[1]
+        elif weg.get("nr") and not bleibt.get("nr"): bleibt["nr"] = weg["nr"]
+        if g: bleibt["kennt"] = sorted(set(bleibt.get("kennt") or ()) | set(weg.get("kennt") or ()))
+        if not bleibt.get("besitzer") and weg.get("besitzer"): bleibt["besitzer"] = weg["besitzer"]
+
+    def _zu_uns(self, cid, owner):
+        """Lager/Auto eines Mitspielers selbst geoeffnet -> gehoert ab jetzt zum gemeinsamen Bestand."""
+        c = self.state["container"][cid]
+        if c.get("typ") == "team" and owner is not False: c["typ"] = c.pop("art", None) or "lager"; c["eigen"] = True; c["bestand"] = True
+
+    def nummern(self):
+        """{cid: Nummer} – im ganzen Team gleich: Jeder Behaelter bringt seine Wunschnummer mit, bei Streit behaelt sie der aeltere."""
+        C = self.state["container"]; out = {}; belegt = set()
+        wunsch = lambda k: C[k].get("nr") or (int(k.split("-")[-1]) if k.split("-")[-1].isdigit() else 0)
+        for k in sorted((k for k in C if k not in ("tasche", self.FREMD)), key=lambda k: (C[k].get("erst") or 9e12, C[k].get("gid") or k)):
+            n = wunsch(k)
+            if n < 1 or n in belegt: n = next(i for i in range(1, 9999) if i not in belegt)
+            out[k] = n; belegt.add(n)
+        return out
+
+    def nummer(self, cid): return self.nummern().get(cid, cid)
+
+    def besitzer_name(self, c):
+        """Name des Mitspielers, dem der Behaelter gehoert; '' = mir oder unbekannt."""
+        w = self.wer_ist(c.get("besitzer")) if c.get("besitzer") else None
+        if not w and c.get("typ") == "team": return self.wer_name(c.get("von")) or ""        # Besitzer noch unbekannt: wer es gemeldet hat
+        return (w or {}).get("name", "")
+
+    def anzeige(self, cid, kurz=False):
+        """Anzeige-Name: selbst vergebener Name, sonst 'Lager 3' / 'Lager 3 (Max)' / 'Fahrzeug 5'. kurz: ohne Nummer (steht schon daneben)."""
+        c = self.state["container"].get(cid) or {}
+        if cid == "tasche": return "Tasche"
+        if cid == self.FREMD: return c.get("name", "Fremder Behälter")
+        if c.get("name") and not self.STANDARDNAME.match(c["name"]): return c["name"]
+        art = "Fahrzeug" if self.ist_auto(c) else "Lager" if c.get("typ") in ("lager", "team") else "Behälter"
+        wem = self.besitzer_name(c)
+        if kurz: return f"{art} von {wem}" if wem else f"Mein {art}" if c.get("eigen") else art
+        return f"{art} {self.nummer(cid)}" + (f" ({wem})" if wem else "")
+
+    def _zellen_abziehen(self, c, iid, n):
+        """Verbrauchte Stuecke auch aus dem gemerkten Lagerplan nehmen (kleinste Stapel zuerst)."""
+        z = c.get("zellen") or {}
+        for k in sorted((k for k, v in z.items() if v[0] == iid), key=lambda k: z[k][1]):
+            weg = min(n, z[k][1]); n -= weg
+            if weg >= z[k][1]: del z[k]
+            else: z[k] = [iid, z[k][1] - weg]
+            if n <= 0: break
+
+    ANDERER = "?"                 # geaendert, waehrend ich davorstand – aber nicht von mir
+
+    def _vermerken(self, cid, alt, neu, von=None):
+        """Geaendert: Zeit und Person festhalten, Unterschied fuer den Team-Verlauf."""
+        c = self.state["container"][cid]; c["zeit"] = round(self.uhr(), 1); c["von"] = von or self.wer
+        d = {k: neu.get(k, 0) - alt.get(k, 0) for k in {*alt, *neu}}
+        plus, minus = {k: v for k, v in d.items() if v > 0}, {k: -v for k, v in d.items() if v < 0}
+        if (plus or minus) and self.wer: self.aenderungen.append((c["zeit"], cid, plus, minus, c["von"])); del self.aenderungen[:-50]
+
+    def update(self, cid, items, values=None, plan=None, von=None):
         """items: {item_id: anzahl}. Inhalt eines gerade sichtbaren Behaelters merken.
         Fuer die Tasche wird Neues als Beute im Verlauf protokolliert."""
         if cid is None or self.typ(cid) == "hehler": return False   # Hehler-Fenster ist kein Lager
@@ -394,8 +479,14 @@ class Storage:
             for k, v in (c.get("items") or {}).items():
                 d = v - items.get(k, 0)
                 if d > 0: n0, t0 = raus.get(k, (0, 0)); raus[k] = ((n0 if now - t0 < 300 else 0) + d, now)
+        umgeraeumt = plan is not None and plan != c.get("zellen")
+        if cid not in ("tasche", self.FREMD):
+            erst_mal = not c.get("zeit")
+            if changed or umgeraeumt or erst_mal: self._vermerken(cid, items if erst_mal and not c.get("items") else c.get("items") or {}, items, von)
+            c["gesehen"] = round(self.uhr(), 1)
+        if umgeraeumt: c["zellen"] = plan
         c["items"] = items; c["zuletzt"] = time.strftime("%Y-%m-%d %H:%M")
-        return changed
+        return changed or umgeraeumt
 
     def verbraucht(self, iid, n):
         """n Stueck wurden verbraucht (am Sammeltisch abgegeben/gepackt), ohne dass wir sie die Tasche verlassen sahen
@@ -411,15 +502,18 @@ class Storage:
                        key=lambda cid: (cid != "tasche", -C[cid]["items"][iid]))
         for cid in cands:
             if n <= 0: break
-            have = C[cid]["items"][iid]; weg = min(have, n)
+            have = C[cid]["items"][iid]; weg = min(have, n); vorher = dict(C[cid]["items"])
             if weg >= have: del C[cid]["items"][iid]
             else: C[cid]["items"][iid] = have - weg
-            n -= weg; out.append((C[cid].get("name", cid), weg))
+            if cid != "tasche": self._zellen_abziehen(C[cid], iid, weg); self._vermerken(cid, vorher, C[cid]["items"])
+            n -= weg; out.append((self.anzeige(cid), weg))
         return out
 
     def stock(self, exclude=()):
-        """Gesamtbestand aller Behaelter, die als Bestand zaehlen (ohne gerade sichtbare)."""
+        """Gesamtbestand aller Behaelter, die als Bestand zaehlen (ohne gerade sichtbare) – plus Taschen der Mitspieler."""
         tot = {}
+        for t in self.team_taschen.values():
+            for k, v in t.items(): tot[k] = tot.get(k, 0) + v
         for cid, c in self.state["container"].items():
             if cid in exclude or not c.get("bestand", False): continue
             for k, v in c["items"].items(): tot[k] = tot.get(k, 0) + v
@@ -429,7 +523,7 @@ class Storage:
         """{item_id: {container_name: anzahl}} ueber alle Behaelter."""
         out = {}
         for cid, c in self.state["container"].items():
-            for k, v in c["items"].items(): out.setdefault(k, {})[c["name"]] = v
+            for k, v in c["items"].items(): out.setdefault(k, {})[self.anzeige(cid)] = v
         return out
 
 

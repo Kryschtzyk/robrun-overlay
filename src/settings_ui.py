@@ -1,8 +1,8 @@
 """Einstellungs- und Uebersichtsfenster."""
-import pathlib
+import pathlib, time
 import numpy as np
 from PIL import Image
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, QTimer
 from PySide6.QtGui import QImage, QPixmap, QIcon, QColor, QBrush
 from PySide6.QtWidgets import (QWidget, QTabWidget, QVBoxLayout, QHBoxLayout, QTreeWidget, QTreeWidgetItem, QPushButton,
                                QTableWidget, QTableWidgetItem, QComboBox, QLineEdit, QLabel, QCheckBox, QSpinBox,
@@ -16,8 +16,8 @@ FARB_NAME = {"grau": "Grau", "gruen": "Grün", "lila": "Lila", "gold": "Gold", "
 GRUPPE_DE = {"Keys & Tools": "Schlüssel & Werkzeug", "Weapons": "Waffen", "Ammo & Grenades": "Munition & Granaten",
              "Medicine": "Medizin", "Armor & Bags": "Panzerung & Taschen", "Drugs": "Drogen", "Base Building": "Base-Bauteile",
              "Car Upgrades": "Auto-Upgrades", "Valuables": "Wertsachen", "Eigene": "Eigene"}
-TYP_LABEL = {"neu": "neu (festlegen!)", "lager": "Lager (Base)", "fahrzeug": "Fahrzeug", "hehler": "Hehler", "fremd": "Fremd / Beute"}
-TYPEN = list(TYP_LABEL.values())
+TYP_LABEL = {"team": "Mitspieler (nur Ansicht)", "neu": "neu (festlegen!)", "lager": "Lager (Base)", "fahrzeug": "Fahrzeug", "hehler": "Hehler", "fremd": "Fremd / Beute"}
+TYPEN = [v for k, v in TYP_LABEL.items() if k != "team"]
 EV_LABEL = {"beute": "Beute", "verkauft": "verkauft", "eingelagert": "eingelagert", "entnommen": "aus Lager geholt",
             "weggeworfen": "weggeworfen", "ausgegeben": "ausgegeben", "verloren": "verloren (Tod/Verhaftung)"}
 FARBEN = ["grau", "gruen", "lila", "gold", "rot"]
@@ -26,13 +26,13 @@ FARB_QT = {"grau": QColor(170, 170, 170), "gruen": QColor(110, 210, 90), "lila":
 _icon_cache = {}
 
 def item_icon(icon_file, size=28):
-    if icon_file in _icon_cache: return _icon_cache[icon_file]
+    if (icon_file, size) in _icon_cache: return _icon_cache[icon_file, size]
     p = ROOT / "data/icons" / icon_file if icon_file else None; ic = QIcon()
     if p is not None and p.is_file():
         im = Image.open(p).convert("RGBA"); im.thumbnail((size * 2, size * 2))
         a = np.ascontiguousarray(np.array(im)); qi = QImage(a.data, a.shape[1], a.shape[0], 4 * a.shape[1], QImage.Format_RGBA8888)
         ic = QIcon(QPixmap.fromImage(qi.copy()))
-    _icon_cache[icon_file] = ic; return ic
+    _icon_cache[icon_file, size] = ic; return ic
 
 
 class SettingsWindow(GameWindow):
@@ -46,7 +46,7 @@ class SettingsWindow(GameWindow):
         self.tabs.addTab(self._tab_rules(), "Regeln")
         self.tabs.addTab(self._tab_stock(), "Bestand && Lager")
         self.tabs.addTab(self._tab_log(), "Session")
-        self.tabs.addTab(self._tab_friends(), "Freunde")
+        self.tabs.addTab(self._tab_friends(), "Team && Clan")
         self.tabs.addTab(self._tab_grow(), "Grow Room")
         self.tabs.addTab(self._tab_general(), "Allgemein")
         b = QPushButton("Speichern"); b.setObjectName("primary"); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(self.apply)
@@ -233,11 +233,11 @@ class SettingsWindow(GameWindow):
         st = self.engine.storage.state["container"]; self.ctbl.setRowCount(len(st))
         for i, (cid, c) in enumerate(st.items()):
             self.ctbl.setItem(i, 0, QTableWidgetItem(cid))
-            n = QTableWidgetItem(c.get("name", cid)); self.ctbl.setItem(i, 1, n)
+            n = QTableWidgetItem(self.engine.storage.anzeige(cid)); n.setData(Qt.UserRole, n.text()); self.ctbl.setItem(i, 1, n)
             if cid == "tasche":
                 self.ctbl.setItem(i, 2, QTableWidgetItem("Tasche"))
             else:
-                cb = QComboBox(); cb.addItems(TYPEN); cb.setCurrentText(TYP_LABEL.get(self.engine.storage.typ(cid), "neu")); self.ctbl.setCellWidget(i, 2, cb)
+                t = self.engine.storage.typ(cid); cb = QComboBox(); cb.addItems([TYP_LABEL["team"]] if t == "team" else TYPEN); cb.setCurrentText(TYP_LABEL.get(t, "neu")); cb.setEnabled(t != "team"); self.ctbl.setCellWidget(i, 2, cb)
             self.ctbl.setItem(i, 3, QTableWidgetItem(c.get("zuletzt") or "")); self.ctbl.setItem(i, 4, QTableWidgetItem(str(len(c.get("items", {})))))
         ov = self.engine.storage.overview(); need = self.engine.rules.need()
         self.stbl.setSortingEnabled(False); self.stbl.setRowCount(len(ov))
@@ -253,9 +253,10 @@ class SettingsWindow(GameWindow):
         self.stbl.setSortingEnabled(True)
 
     def _forget(self):
+        team = " Im Team verschwinden sie bei allen." if self.engine.team else ""
         cids = sorted({self.ctbl.item(i.row(), 0).text() for i in self.ctbl.selectionModel().selectedRows()} - {"tasche"})
         if not cids: return
-        if len(cids) > 1 and QMessageBox.question(self, "Behälter vergessen", f"{len(cids)} Behälter vergessen?") != QMessageBox.Yes: return
+        if (len(cids) > 1 or team) and QMessageBox.question(self, "Behälter vergessen", f"{len(cids)} Behälter vergessen?{team}") != QMessageBox.Yes: return
         with self.lock: self.engine.storage.vergessen(cids); self.engine.vergessen()
         self._fill_stock()
 
@@ -263,7 +264,8 @@ class SettingsWindow(GameWindow):
         n = len(self.engine.storage.state["container"]) - 1
         if QMessageBox.question(self, "Alle Behälter zurücksetzen",
                                 f"Alle {n} Behälter samt gespeicherter Orte löschen?\n\nDie Tasche, gelernte Items, Sammlungen und Freunde bleiben. "
-                                "Lager und Fahrzeuge werden beim nächsten Öffnen neu erfasst – bis dahin fehlt dieser Bestand.") != QMessageBox.Yes: return
+                                "Lager und Fahrzeuge werden beim nächsten Öffnen neu erfasst – bis dahin fehlt dieser Bestand."
+                                + ("\n\nAchtung: Du bist in einem Team. Die Lager verschwinden bei allen Mitspielern (zum Beispiel nach einem Wipe gewollt)." if self.engine.team else "")) != QMessageBox.Yes: return
         with self.lock: self.engine.storage.vergessen(); self.engine.vergessen()
         self._fill_stock()
 
@@ -272,11 +274,12 @@ class SettingsWindow(GameWindow):
         for i in range(self.ctbl.rowCount()):
             cid = self.ctbl.item(i, 0).text()
             if cid in st:
-                st[cid]["name"] = self.ctbl.item(i, 1).text()
+                n = self.ctbl.item(i, 1)
+                if n.text().strip() and n.text() != n.data(Qt.UserRole): st[cid]["name"] = n.text().strip()[:40]; st[cid]["name_zeit"] = round(self.engine.storage.uhr(), 1)
                 cb = self.ctbl.cellWidget(i, 2)
                 if cb is not None:
-                    t = {v: k for k, v in TYP_LABEL.items()}[cb.currentText()]; st[cid]["typ"] = t
-                    st[cid]["bestand"] = t in ("lager", "fahrzeug")
+                    t = {v: k for k, v in TYP_LABEL.items()}[cb.currentText()]
+                    if t != "team": st[cid]["typ"] = t; st[cid]["bestand"] = t in ("lager", "fahrzeug"); st[cid].pop("art", None)
 
     # ---------------- Session ----------------
     def _tab_log(self):
@@ -330,7 +333,7 @@ class SettingsWindow(GameWindow):
         self.g_show = {}
         namen = {"behalten": "TISCH / NEHMEN (grün) – braucht der Sammeltisch gerade", "sammlung": "BEHALTEN (blau) – für spätere Sammlungen", "genug": "ZU VIEL (orange) – grüne Items: über 10 Stück · sonst mehr, als alle Sammlungen brauchen",
                  "weg": "VERKAUFEN (rot) / WEGWERFEN (ausgegraut) – braucht keine Sammlung", "egal": "alles andere (Waffen, Munition, Medizin …)", "unbekannt": "? – nicht erkannt",
-                 "warnung": "Warnung beim Hehler: wird für eine Sammlung gebraucht", "fehlt": "fehlende Items am Sammeltisch", "kumpel": "für Freunde aufheben"}
+                 "warnung": "Warnung beim Hehler: wird für eine Sammlung gebraucht", "fehlt": "fehlende Items am Sammeltisch", "kumpel": "FÜR … (violett) – braucht ein Mitspieler, du nicht"}
         for st in ("tisch", "behalten", "sammlung", "genug", "weg", "egal", "unbekannt", "warnung", "fehlt", "kumpel"):
             c = QCheckBox("Vom Spiel mit Lupe markierte Items (Sammeltisch sucht sie) pulsierend hervorheben" if st == "tisch" else "Zeigen: " + namen[st])
             self.g_show[st] = c; f.addRow(c)
@@ -444,7 +447,6 @@ class SettingsWindow(GameWindow):
 
     def _tg_test(self):
         import tg_nachricht as telegram
-        from PySide6.QtCore import QTimer
         self.tg_info.setText("sende …"); res = {}
         telegram.senden(self._tg_cfg(), "✅ RobRun-Overlay: Testnachricht – Telegram funktioniert.", fertig=lambda ok, err: res.update(ok=ok, err=err))
         def warten(n=0):
@@ -503,65 +505,92 @@ class SettingsWindow(GameWindow):
         with self.lock: self.engine.grow.stop()
         self._fill_grow()
 
-    # ---------------- Freunde-Sync ----------------
+    # ---------------- Team & Clan ----------------
+    def _code_reihe(self, art):
+        """Eingabefeld + Knoepfe fuer einen Code (Team oder Clan)."""
+        f = QLineEdit(); f.setPlaceholderText("Code einfügen – oder rechts einen neuen erstellen"); r = QHBoxLayout(); r.addWidget(f, 1)
+        b1 = QPushButton("Neuer Code"); b1.clicked.connect(lambda: self._new_code(art)); r.addWidget(b1)
+        b2 = QPushButton("Kopieren"); b2.clicked.connect(lambda: self._copy_code(art)); r.addWidget(b2); return f, r
+
     def _tab_friends(self):
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0)
-        h = QLabel("Freunde"); h.setObjectName("h2"); v.addWidget(h)
-        hint = QLabel("Mit einem gemeinsamen Code seht ihr gegenseitig, was der andere für seine Sammlungen noch braucht "
-                      "und was er in seinen Lagern hat. Einer erstellt den Code, der andere fügt ihn ein. "
-                      "Übertragen werden nur Sammlungs-Bedarf, Bestand und offene Sets – über den kostenlosen Dienst ntfy.sh, ohne Konto. "
-                      "Wer den Code kennt, kann diese Daten lesen, also nur mit Freunden teilen.")
-        hint.setWordWrap(True); hint.setObjectName("hint"); v.addWidget(hint)
-        f = QFormLayout(); f.setVerticalSpacing(10); f.setHorizontalSpacing(18); v.addLayout(f)
-        self.f_on = QCheckBox("Sync aktiv"); f.addRow(self.f_on)
-        self.f_name = QLineEdit(); self.f_name.setPlaceholderText("leer = Windows-Benutzername"); f.addRow("Dein Name für Freunde", self.f_name)
-        self.f_code = QLineEdit(); self.f_code.setPlaceholderText("Code vom Freund einfügen – oder unten neu erstellen"); f.addRow("Gemeinsamer Code", self.f_code)
-        r = QHBoxLayout()
-        b1 = QPushButton("Neuen Code erstellen"); b1.clicked.connect(self._new_code); r.addWidget(b1)
-        b2 = QPushButton("Code kopieren"); b2.clicked.connect(lambda: __import__("PySide6.QtGui", fromlist=["QGuiApplication"]).QGuiApplication.clipboard().setText(self.f_code.text().strip())); r.addWidget(b2)
-        b3 = QPushButton("Jetzt abgleichen"); b3.clicked.connect(self._sync_now); r.addWidget(b3); r.addStretch(); f.addRow(r)
-        self.f_status = QLabel(); self.f_status.setObjectName("hint"); f.addRow("Status", self.f_status)
-        self.f_tree = QTreeWidget(); self.f_tree.setHeaderLabels(["Freund / Sammlung", "offen", "davon hast du"]); self.f_tree.setColumnWidth(0, 360)
-        v.addWidget(self.f_tree, 1)
+        h = QLabel("Team & Clan"); h.setObjectName("h2"); v.addWidget(h)
+        f0 = QFormLayout(); f0.setHorizontalSpacing(18); v.addLayout(f0)
+        self.f_name = QLineEdit(); self.f_name.setPlaceholderText("leer = Windows-Benutzername"); f0.addRow("Dein Name für die anderen", self.f_name)
+        for art, titel, text in (("team", "Team – ihr spielt zusammen in einer Party (2 bis 3 Leute)",
+                                  "Lager, Autos, Sammeltisch, Taschen und Grow-Timer sind bei allen gleich. Räumt einer um oder nimmt etwas heraus, seht ihr es sofort – auch ohne das Lager zu öffnen. "
+                                  "Gib diesen Code nur Leuten, die auch an deine Lager dürfen."),
+                                 ("clan", "Clan – beliebig viele Leute",
+                                  "Geteilt wird nur, was jemand für Sammlungen braucht und was er übrig hat. Niemand sieht, was in deinen Lagern liegt oder wo sie stehen.")):
+            k = QLabel(titel); k.setStyleSheet("font-weight: bold; font-size: 15px; margin-top: 10px;"); v.addWidget(k)
+            t = QLabel(text); t.setWordWrap(True); t.setObjectName("hint"); v.addWidget(t)
+            f = QFormLayout(); f.setVerticalSpacing(8); f.setHorizontalSpacing(18); v.addLayout(f)
+            an = QCheckBox("eingeschaltet"); feld, reihe = self._code_reihe(art); st = QLabel(); st.setObjectName("hint"); f.addRow(an); f.addRow("Code", reihe); f.addRow("Status", st)
+            setattr(self, f"f_{art}_on", an); setattr(self, f"f_{art}_code", feld); setattr(self, f"f_{art}_status", st)
+        self.f_clanm = QCheckBox("Auch im Inventar anzeigen, was der Clan braucht (bei kleinen Clans praktisch, bei großen zu viel)"); v.addWidget(self.f_clanm)
+        r = QHBoxLayout(); b3 = QPushButton("Jetzt abgleichen"); b3.clicked.connect(self._sync_now); r.addWidget(b3); r.addStretch(); v.addLayout(r)
+        self.f_tree = QTreeWidget(); self.f_tree.setHeaderLabels(["Mitspieler / Sammlung", "Stand", "Lager zählen zusammen"]); self.f_tree.setColumnWidth(0, 330); self.f_tree.setColumnWidth(1, 210)
+        self.f_tree.setMinimumHeight(170); v.addWidget(self.f_tree, 1)
+        d = QLabel("Die Verbindung läuft verschlüsselt über den kostenlosen Dienst ntfy.sh, ohne Konto. Wer den Code nicht hat, kann nichts lesen."); d.setObjectName("hint"); d.setWordWrap(True); v.addWidget(d)
+        self.f_timer = QTimer(self); self.f_timer.timeout.connect(self._friends_live); self.f_timer.start(2000)
         return w
 
-    def _new_code(self):
+    def _new_code(self, art):
         import sync
-        if self.f_code.text().strip() and QMessageBox.question(self, "Neuer Code", "Den eingetragenen Code ersetzen?") != QMessageBox.Yes: return
-        code = sync.neuer_code()
-        self.f_code.setText(code); self.f_on.setChecked(True); self._save_friends(); self._sync_now()
-        QMessageBox.information(self, "Code erstellt", f"Dein Code:\n\n{code}\n\nSchick ihn deinem Kumpel – er fügt ihn unter Freunde ein.")
+        feld = getattr(self, f"f_{art}_code"); wort = {"team": "Team", "clan": "Clan"}[art]
+        if feld.text().strip() and QMessageBox.question(self, "Neuer Code", f"Den eingetragenen {wort}-Code ersetzen? Die anderen brauchen dann den neuen.") != QMessageBox.Yes: return
+        code = sync.neuer_code(); feld.setText(code); getattr(self, f"f_{art}_on").setChecked(True); self._save_friends(); self._sync_now(); self._copy_code(art)
+        QMessageBox.information(self, "Code erstellt", f"Dein {wort}-Code (schon kopiert):\n\n{code}\n\nDie anderen fügen ihn unter F11 → Team & Clan bei „{wort}“ ein.")
+
+    def _copy_code(self, art):
+        from PySide6.QtGui import QGuiApplication
+        QGuiApplication.clipboard().setText(getattr(self, f"f_{art}_code").text().strip())
 
     def _sync_now(self):
-        self._save_friends()
-        s = getattr(self.engine, "sync", None)
+        self._save_friends(); s = getattr(self.engine, "sync", None)
         if s: s.jetzt()
-        from PySide6.QtCore import QTimer
-        QTimer.singleShot(2500, self._fill_friends)
 
     def _save_friends(self):
         import sync
-        c = appsettings.load(); c["sync_aktiv"] = self.f_on.isChecked(); c["sync_name"] = self.f_name.text().strip()
-        t = self.f_code.text().strip(); c["sync_code"] = sync.code_aus(t) or t; appsettings.save(c)
+        c = appsettings.load(); c["sync_name"] = self.f_name.text().strip(); c["clan_marken"] = self.f_clanm.isChecked()
+        for art, an, code in (("team", "sync_aktiv", "sync_code"), ("clan", "clan_aktiv", "clan_code")):
+            c[an] = getattr(self, f"f_{art}_on").isChecked(); t = getattr(self, f"f_{art}_code").text().strip(); c[code] = sync.code_aus(t) or t
+        appsettings.save(c); self.engine.cfg = c
 
     def _fill_friends(self):
-        c = appsettings.load()
-        self.f_on.setChecked(c.get("sync_aktiv", False)); self.f_name.setText(c.get("sync_name", "")); self.f_code.setText(c.get("sync_code", ""))
-        s = getattr(self.engine, "sync", None); self.f_status.setText(s.status if s else "–")
-        have = {}
-        for cid, cc in self.engine.storage.state["container"].items():
-            if cid == "tasche" or cc.get("typ") in ("lager", "fahrzeug"):
-                for k, n in cc.get("items", {}).items(): have[k] = have.get(k, 0) + n
-        self.f_tree.clear()
-        for name, e in sorted((getattr(self.engine, "friends", {}) or {}).items()):
-            top = QTreeWidgetItem([f"{name}  ·  {len(e.get('bedarf') or {})} Sorten offen", "", ""]); self.f_tree.addTopLevelItem(top)
-            for st in e.get("sets") or []:
-                si = QTreeWidgetItem([st.get("name", "?"), str(sum(st.get("offen", {}).values())), ""]); top.addChild(si)
-                for iid, n in st.get("offen", {}).items():
-                    ci = QTreeWidgetItem([self.name(iid), str(n), str(have.get(iid, 0)) if have.get(iid) else ""])
-                    if have.get(iid): ci.setForeground(2, QBrush(QColor(0, 200, 255)))
-                    si.addChild(ci)
-            top.setExpanded(True)
+        c = appsettings.load(); self.f_name.setText(c.get("sync_name", "")); self.f_clanm.setChecked(c.get("clan_marken", False))
+        for art, an, code in (("team", "sync_aktiv", "sync_code"), ("clan", "clan_aktiv", "clan_code")):
+            getattr(self, f"f_{art}_on").setChecked(c.get(an, False)); getattr(self, f"f_{art}_code").setText(c.get(code, ""))
+        self._f_sig = None; self._friends_live()
+
+    def _friends_live(self):
+        """Status und Mitspieler laufend nachfuehren (Eingaben bleiben unberuehrt)."""
+        if not self.isVisible() and getattr(self, "_f_sig", None): return
+        s = getattr(self.engine, "sync", None); fr = dict(getattr(self.engine, "friends", {}) or {})
+        self.f_team_status.setText(s.status if s else "–"); self.f_clan_status.setText(s.clan_status if s else "–")
+        from engine import vor
+        stand = {n: "● online" if e.get("online") else "zuletzt " + vor(time.time() - e.get("zeit", 0)) for n, e in fr.items()}
+        sig = repr([(n, stand[n], e.get("sets"), e.get("gemeinsam"), e.get("bedarf")) for n, e in fr.items()])
+        if sig == getattr(self, "_f_sig", None): return
+        self._f_sig = sig; self.f_tree.clear(); wahl = appsettings.load().get("team_gemeinsam") or {}
+        for name, e in sorted(fr.items(), key=lambda x: ({"team": 0, "alt": 1}.get(x[1].get("art"), 2), not x[1].get("online"), x[0])):
+            art = {"team": "Team", "clan": "Clan", "alt": "Team, alte Version – bitte aktualisieren"}[e.get("art", "alt")]
+            top = QTreeWidgetItem([f"{name}  ·  {art}", stand[name], ""]); self.f_tree.addTopLevelItem(top)
+            if e.get("online"): top.setForeground(1, QBrush(QColor(120, 220, 60)))
+            if e.get("art") == "team":
+                cb = QComboBox(); auto = "automatisch: " + ("ja" if e.get("gemeinsam") else "noch nicht"); cb.addItems([auto, "ja, gemeinsam", "nein, getrennt"]); v = wahl.get(e["wer"]); cb.setCurrentIndex(0 if v is None else 1 if v else 2)
+                cb.setToolTip("Automatisch: sobald ihr in einer Party seid oder dasselbe Lager geöffnet habt.\nGetrennt: Seine Lager siehst du weiterhin unter F10, sie zählen aber nicht zu deinem Bestand.")
+                cb.currentIndexChanged.connect(lambda i, w=e["wer"]: self._gemeinsam(w, i)); self.f_tree.setItemWidget(top, 2, cb)
+            for st in e.get("sets") or []: top.addChild(QTreeWidgetItem([st.get("name", "?"), f"{sum(st.get('offen', {}).values())} Teile offen", ""]))
+            if e.get("art") == "team" and e.get("gleicher_tisch"): top.addChild(QTreeWidgetItem(["nutzt denselben Sammeltisch wie du", "", ""]))
+
+    def _gemeinsam(self, wer, i):
+        c = appsettings.load(); g = dict(c.get("team_gemeinsam") or {})
+        if i == 0: g.pop(wer, None)
+        else: g[wer] = i == 1
+        c["team_gemeinsam"] = g; appsettings.save(c)
+        with self.lock: self.engine.cfg = c; self.engine.state_nr += 1
+        if getattr(self.engine, "sync", None): self.engine.sync.jetzt()
 
     # ---------------- gemeinsam ----------------
     def refresh(self):

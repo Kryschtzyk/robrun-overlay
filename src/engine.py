@@ -63,8 +63,14 @@ import learn as _learn, marken
 from marken import MARKEN
 ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
 
+def vor(sek):
+    """'gerade eben', 'vor 4 min', 'vor 2 h', 'vor 3 Tagen'"""
+    m = int(max(0, sek) // 60)
+    return "gerade eben" if m < 1 else f"vor {m} min" if m < 60 else f"vor {m // 60} h" if m < 48 * 60 else f"vor {m // 1440} Tagen"
+
 class Engine:
     def __init__(self):
+        self.team = self.clan = self.sync = None; self.sichtbar = lambda: False          # setzen Sync und App
         self.events = []; self.friends = {}; self.vorschlag = {}; self.sticky = {}
         from grow import Grow
         self.grow = Grow()
@@ -174,7 +180,7 @@ class Engine:
             links = o
             if o.get("owner") is None and not o.get("is_table"):
                 fn = footer_name(img, o)
-                if fn: o["owner"], o["owner_pos"] = self._besitzer(fn), fn.get("pos"); o.pop("cid", None)
+                if fn: o["owner"], o["owner_pos"], o["besitzer"] = self._besitzer(fn), fn.get("pos"), name_text(fn); o.pop("cid", None)
         else:
             links = self._einordnen(img, neu)
             # gleiches Fenster, nur Zeilen anders erkannt/gescrollt -> Zuordnung behalten
@@ -199,12 +205,17 @@ class Engine:
         """True = meins oder das eines Mitspielers meiner Gruppe (gemeinsame Base), False = fremd, None = kein Name lesbar.
         Mitspieler werden gemerkt, damit ihre Lager auch dazugehoeren, wenn sie gerade offline sind."""
         if fn is None: return None
-        if same_name(self.me, fn): return True
+        if same_name(self.me, fn): self._ich_merken(); return True
+        if same_name(text_name(self.storage.state["ich"]) if self.storage.state.get("ich") else None, fn): return True      # Name am Lebensbalken gerade nicht lesbar
         team = self.storage.state.setdefault("team", [])
         if any(same_name(text_name(t), fn) for t in team): return True
         if any(same_name(n, fn) for n in self.gruppe):
             team.append(name_text(fn)); self.dirty = True; self.events.append("Mitspieler erkannt: seine Lager zählen ab jetzt zu eurer Base"); return True
         return False
+
+    def _ich_merken(self):
+        """Eigenes Namensbild dauerhaft merken (sicher, weil es am Lebensbalken UND unter einem eigenen Behaelter steht)."""
+        if not self.storage.state.get("ich"): self.storage.state["ich"] = name_text(self.me); self.dirty = True
 
     def _einordnen(self, img, g):
         """Was ist das linke Fenster? Sammeltisch / Kofferraum / Lager – und wem gehoert es?"""
@@ -215,8 +226,8 @@ class Engine:
             if dx >= 5.4: g["is_table"] = True
             else:
                 g["fahrzeug"] = True
-        if not g["is_table"]:
-            fn = footer_name(img, g); g["owner"] = self._besitzer(fn); g["owner_pos"] = fn.get("pos") if fn else None
+        fn = footer_name(img, g); g["besitzer"] = name_text(fn) if fn else None
+        if not g["is_table"]: g["owner"] = self._besitzer(fn); g["owner_pos"] = fn.get("pos") if fn else None
         return g
 
     # ---- Items ----------------------------------------------------------------
@@ -322,6 +333,7 @@ class Engine:
         """Ein Item (aus dem Bild, in dem es erkannt wurde) als Vorlage fuer item_id speichern."""
         frame = self.last_frame if frame is None else frame
         x0, y0, x1, y1 = item["bbox"]; self.learned.add(frame[y0:y1, x0:x1].copy(), item["size"], item_id)
+        if self.sync: self.sync.gelernt(frame[y0:y1, x0:x1].copy(), item["size"], item_id)
         meta = self.catalog.get(item_id)
         if meta is not None and not meta.get("icon"):          # eigenes Item: gelernten Ausschnitt als Icon nehmen
             from learn import set_custom_icon
@@ -351,6 +363,10 @@ class Engine:
                        "vorschlag": s["weg_wert"], "vorschlag_bonus": int(s["weg_wert"] * (1 + bonus)), "warnungen": warn}
 
     def _table(self, img, g, known):
+        try: return self._table_lesen(img, g, known)
+        finally: self._tisch_offen = time.time()
+
+    def _table_lesen(self, img, g, known):
         """Sammlungstisch lesen und mit sets.json abgleichen – neu gerechnet nur, wenn sich am Tisch etwas geaendert hat."""
         x0, y0, x1, y1 = g["xlines"][0][0], max(0, int(g["ylines"][0][0] - 1.1 * g["pitch"])), g["xlines"][-1][1], g["ylines"][-1][1]
         bild = cv2.resize(img[y0:y1, x0:x1], None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)
@@ -367,9 +383,13 @@ class Engine:
         key = (coll["tab"], tuple((i["id"], i["have"], i["need"]) for i in coll["items"]))
         if key != getattr(self, "_last_table", None):
             alt = {sid_: dict(pr) for sid_, pr in self.rules.cfg.get("fortschritt", {}).items()}
-            self._last_table = key; self._table_res = self.rules.sync_table(coll)
+            gleich = lambda a, b: same_name(text_name(a), text_name(b)); ich = self.storage.state.get("ich")
+            fremd = self.rules.tisch_von(g.get("besitzer"), ich or (name_text(self.me) if self.me else None), gleich)
+            jetzt = time.time(); live = jetzt - getattr(self, "_tisch_offen", 0) < 6
+            self._last_table = key; self._table_res = self.rules.sync_table(coll, fremd)
+            if not fremd and coll["tab"] is not None: self.rules.cfg.setdefault("tisch_zeit", {})[str(coll["tab"])] = round(self.storage.uhr(), 1); self.rules.save()
             sid_ = self._table_res[0]
-            if sid_ and sid_ in alt:      # am Tisch abgegeben -> aus dem Bestand austragen (sonst "hast du noch")
+            if sid_ and sid_ in alt and not fremd and (live or not self.storage.wer):      # am Tisch abgegeben (im Team nur, was man selbst live sieht – sonst zoege es jeder ab) -> aus dem Bestand austragen (sonst "hast du noch")
                 for iid, n in self.rules.cfg["fortschritt"].get(sid_, {}).items():
                     d = n - alt[sid_].get(iid, 0)
                     if d > 0 and not iid.startswith("unbekannt:"):
@@ -460,11 +480,14 @@ class Engine:
 
     def wo_liegt(self):
         """item -> [(anzahl, kurz '#5'/'Tasche', name), ...] ueber Tasche + eigene Lager."""
-        wo = {}
+        wo = {}; nr = self.storage.nummern()
         for cid, c in self.storage.state["container"].items():
             if cid != "tasche" and not c.get("bestand") and c.get("eigen") is not True: continue
-            kurz = "Tasche" if cid == "tasche" else "#" + cid.split("-")[-1]
-            for k, v in c.get("items", {}).items(): wo.setdefault(k, []).append((v, kurz, c.get("name", cid)))
+            kurz = "Tasche" if cid == "tasche" else f"#{nr.get(cid, '?')}"
+            name = self.storage.anzeige(cid)
+            for k, v in c.get("items", {}).items(): wo.setdefault(k, []).append((v, kurz, name))
+        for name, t in self.storage.team_taschen.items():        # traegt ein Mitspieler gerade bei sich
+            for k, v in t.items(): wo.setdefault(k, []).append((v, name[:10], f"Tasche von {name}"))
         for k in wo: wo[k].sort(key=lambda t: (t[1] != "Tasche", -t[0]))
         return wo
 
@@ -484,6 +507,8 @@ class Engine:
                 r["sets"] += 1; r["reward"] = max(r["reward"], st.get("reward") or 0)
         farben = self.cfg.get("fehlt_farben")
         if farben is not None: out = {k: r for k, r in out.items() if r["farbe"] in farben or r["farbe"] not in self.FARB_RANG}
+        for name, e in self.friends.items():          # hat es ein Clan-Mitglied uebrig?
+            for iid in out.keys() & (e.get("uebrig") or {}).keys(): out[iid].setdefault("bei", []).append(name)
         liste = sorted(out.values(), key=lambda r: (-r["reward"], self.FARB_RANG.get(r["farbe"], 9), r["name"]))
         return liste
 
@@ -519,12 +544,7 @@ class Engine:
 
     def _table_status(self, r, result):
         """Am Tisch: was fehlt noch – und WO liegt es (Tasche / welches Lager)?"""
-        C = self.storage.state["container"]
-        wo = {}                                     # item -> [(anzahl, kurzname), ...]
-        for cid, c in C.items():
-            if cid != "tasche" and not c.get("bestand") and c.get("eigen") is not True: continue
-            kurz = "Tasche" if cid == "tasche" else "#" + cid.split("-")[-1]
-            for k, v in c.get("items", {}).items(): wo.setdefault(k, []).append((v, kurz, c.get("name", cid)))
+        wo = self.wo_liegt()                        # item -> [(anzahl, kurzname, name), ...]
         hints = []
         for it in r["items"]:
             if it["id"] is None: it["status"], it["label"] = "unbekannt", "F8"; continue
@@ -542,7 +562,7 @@ class Engine:
                 it["status"], it["label"] = "fehlt", f"FEHLT {rest}"
             if hat:
                 nm = it.get("name") or it["id"]
-                hints.append(f"{nm}: " + ", ".join(f"{t[0]}× {t[2] if t[1] == 'Tasche' else t[1] + ' ' + t[2]}" for t in orte[:3]))
+                hints.append(f"{nm}: " + ", ".join(f"{t[0]}× {t[2]}" for t in orte[:3]))
         st = [it["status"] for it in r["items"]]
         drin = sum(1 for it in r["items"] if it.get("label") == "DRIN"); bereit = st.count("behalten"); fehlt = st.count("fehlt")
         kopf = f"Sammlungstisch · {drin}/{len(st)} abgegeben · {bereit} liegen bereit · {fehlt} fehlen"
@@ -584,6 +604,21 @@ class Engine:
                 e = out.setdefault(a, [0, 0]); e[0] += 1; e[1] += p * (it.get("zuviel") or it["count"])
         return out
 
+    def _team_zeilen(self, result):
+        """Fuer Schild und Uebersicht: wer zuletzt an diesem Lager war, was sich seit deinem letzten Besuch geaendert hat, wer online ist."""
+        if not self.team: return
+        jetzt = self.storage.uhr(); leute = [(n, e) for n, e in self.friends.items() if e.get("art") == "team"]
+        result["team"] = [(n, bool(e.get("online"))) for n, e in sorted(leute, key=lambda x: (not x[1].get("online"), x[0]))]
+        for r in result["grids"]:
+            cid = r.get("container"); c = self.storage.state["container"].get(cid) if cid not in (None, "tasche", self.storage.FREMD) else None
+            if not c or r.get("tisch"): continue
+            if c.get("von") and c["von"] != self.storage.wer and c.get("zeit") and r.get("schild"): r["schild"]["text"] += f" · {self.team.name(c['von'])} {vor(jetzt - c['zeit'])}"
+            n = r["grid"].get("neu")
+            if n:
+                liste = lambda m, z: [f"{z}{k} {self._name(i)}" for i, k in sorted(m.items(), key=lambda e: -(self.values.get(e[0]) or 0) * e[1])]
+                teile = liste(n.get("p") or {}, "+") + liste(n.get("m") or {}, "−")
+                if teile: result["neu"] = (f"{self.team.name(n.get('von'))} war hier ({vor(jetzt - n['z'])})", teile)
+
     def _name(self, iid):
         m = self.catalog.get(iid) or {}; return m.get("name_de") or m.get("name") or iid
 
@@ -608,7 +643,7 @@ class Engine:
         if a in ("tisch", "nehmen"): return MARKEN[a][4] + (f" {k}" + (f"/{n}" if a == "tisch" else "") if k and k < n else "")
         if a == "behalten": return "SAMMLUNG" if it.get("fremd") else "BEHALTEN"
         if a == "zuviel": return f"{it['zuviel']} ZU VIEL" if it.get("zuviel") else "ZU VIEL"
-        if a == "kumpel": return ", ".join(x[:10] for x in it.get("fuer", []))
+        if a == "kumpel": f = it.get("fuer") or ["?"]; return "FÜR " + f[0][:10].upper() + (f" +{len(f) - 1}" if len(f) > 1 else "")
         if a == "unbekannt" and it.get("vorschlag"): return self._name(it["vorschlag"])[:14]
         return MARKEN[a][4] if a else ""
 
@@ -628,16 +663,23 @@ class Engine:
         """Bestaetigten Stand uebernehmen: Session-Statistik, Lagerinhalte, Grow-Timer."""
         C = self.storage.state["container"]
         self.session.frame(next((dict(a) for c, a, *_ in stand if c == "tasche"), None), {c: a for c, a, *_ in stand if c != "tasche"}, types)
-        sichtbar = {}
-        for cid, agg, si, n, einzeln in stand:
-            c = C.get(cid)
+        sichtbar = {}; self._offen_seit = {c: t for c, t in getattr(self, "_offen_seit", {}).items() if any(c == s[0] for s in stand)}
+        tasche_alt = dict((C.get("tasche") or {}).get("items") or {}); tasche_neu = next((s[1] for s in stand if s[0] == "tasche"), tasche_alt)
+        for cid, agg, si, n, einzeln in sorted(stand, key=lambda s: s[0] == "tasche"):
+            c = C.get(cid); von = None
+            if cid != "tasche" and self.team and cid in self._offen_seit and c is not None:       # lag schon offen und aendert sich: war ich das?
+                d = {k: agg.get(k, 0) - c.get("items", {}).get(k, 0) for k in {*agg, *c.get("items", {})}}; d = {k: v for k, v in d.items() if v}
+                if d and not si and not any((tasche_neu.get(k, 0) - tasche_alt.get(k, 0)) * v < 0 for k, v in d.items()): von = self.storage.ANDERER
+            self._offen_seit.setdefault(cid, time.time())
             if si and c is not None:      # scrollbares Lager: sichtbare Zeilen ersetzen, den Rest behalten -> Inhalt = alle je gesehenen Zeilen
-                erste, gesamt = si; z = c.setdefault("zellen", {})
+                erste, gesamt = si; z = c.setdefault("zellen", {}); vorher = dict(z)
                 for k in [k for k in z if erste <= int(k.split(",")[0]) < erste + n]: del z[k]
                 for iid, anz, (c0, r0) in einzeln: z[f"{erste + r0},{c0}"] = [iid, anz]
                 c["zeilen_gesamt"] = gesamt; agg = {}
                 for iid, anz in z.values(): agg[iid] = agg.get(iid, 0) + anz
-            if self.storage.update(cid, agg, self.values): self.dirty = True
+            plan = {f"{r0},{c0}": [iid, anz] for iid, anz, (c0, r0) in einzeln} if cid != "tasche" and not si else None
+            if si and c is not None and z != vorher and agg == c.get("items"): self.storage._vermerken(cid, agg, agg); self.dirty = True      # nur umgeraeumt
+            if self.storage.update(cid, agg, self.values, plan, von): self.dirty = True
             sichtbar[cid] = agg
         if sichtbar:      # neue Harvest Packages in der Tasche, die nicht aus einem offenen Lager kamen = geerntet -> Grow-Timer
             def in_base():          # Haus-Symbol auf der Minimap (jetzt im Bild oder in den letzten 2 min gesehen)
@@ -807,16 +849,18 @@ class Engine:
                 except Exception: mp = None
                 if g.get("fahrzeug") and not g.get("is_table"):
                     from storage import vehicle_title
-                    cid = self.storage.identify_vehicle(title_signature(img, g), g.get("owner"), agg, vehicle_title(img, g))
+                    cid = self.storage.identify_vehicle(title_signature(img, g), g.get("owner"), agg, vehicle_title(img, g), g.get("besitzer"))
                 else:
                     sig = title_signature(img, g); base = time.time() < getattr(self, "in_base_until", 0)
                     if g.get("owner") is True or (base and g.get("owner") is None): cid = self.storage.identify_by_content(sig, g.get("owner"), agg, fp, mp)
                     else: cid = self.storage.bekannter_fremder(sig, g.get("owner")) or self.storage.fremder()
-                g["cid"] = cid
+                g["cid"] = cid; c = self.storage.state["container"].get(cid, {})
+                if g.get("besitzer") and cid != self.storage.FREMD: c["besitzer"] = g["besitzer"]
+                g["neu"] = c.pop("neu", None); c.pop("fern", None)          # was Mitspieler seit deinem letzten Besuch geaendert haben
                 wie, w = getattr(self.storage, "last_match", None) or ("?", {})
                 c = self.storage.state["container"].get(cid, {})
                 det = f"Karte {w.get('karte')}, Hintergrund {w.get('szene')}, Inhalt {w.get('inhalt')}"
-                self.events.append(f"Behälter zugeordnet: {c.get('name', cid)} ({cid}) per "
+                self.events.append(f"Behälter zugeordnet: {self.storage.anzeige(cid)} ({cid}) per "
                                    + {"ort": "Ort", "inhalt": "Inhalt", "neu": "– neu angelegt", "fahrzeug": "Fahrzeugname", "titel": "Titel", "fremd": "– nur zum Plündern"}.get(wie, wie) + f"  [{det}]"
                                    + (f"  | Besitzer: {'ich' if g.get('owner') else 'fremd' if g.get('owner') is False else 'unbekannt'}"))
             for it in items:
@@ -835,6 +879,7 @@ class Engine:
         result["pending"] = self.pending or self.warten
         fneed = {}
         for fname, e in (self.friends or {}).items():
+            if e.get("gleicher_tisch") or e.get("art") == "clan" and not self.cfg.get("clan_marken", False): continue      # gleicher Sammeltisch = steckt schon im eigenen Bedarf
             for iid, n in (e.get("bedarf") or {}).items():
                 f = fneed.setdefault(iid, [0, []]); f[0] += n; f[1].append(fname)
         self.rules.vorrat, self.rules.gruen_max, self.rules.catalog = self.cfg.get("vorrat", 1), self.cfg.get("gruen_max", 10), self.catalog
@@ -855,8 +900,8 @@ class Engine:
         self._hehler(result, types)
         self._beute(img, result, types)
         result["summary"]["neue_behaelter"] = [c for c in shown if c and types.get(c) == "neu"]
-        result["summary"]["neues_lager"] = [self.storage.state["container"][c]["name"] for c in shown
-                                            if c in getattr(self.storage, "new_ids", set()) and types.get(c) == "lager"]
+        result["summary"]["neues_lager"] = [self.storage.anzeige(c) for c in shown
+                                            if not self.storage.besitzer_name(self.storage.state["container"].get(c) or {}) and c in getattr(self.storage, "new_ids", set()) and types.get(c) == "lager"]
         # Bestand buchen – im Live-Betrieb erst, wenn zwei Durchgaenge dasselbe zeigen (nichts Halbes: Einblenden, Ziehen, Flackern)
         self.last_frame = img
         geld_da = all(i["count"] for r in result["grids"] for i in r["items"] if i.get("id") == "cash")      # Betrag verdeckt -> spaeter buchen
@@ -881,10 +926,9 @@ class Engine:
             cid = r.get("container")
             if cid and cid != "tasche" and not r.get("tisch"):
                 c = self.storage.state["container"].get(cid, {})
-                num = cid.split("-")[-1] if cid.startswith("behaelter-") else cid
-                r["schild"] = {"text": c.get("name", cid) if cid == "fremd" else f"#{num} · {c.get('name', cid)}", "pos": r["grid"].get("owner_pos"), "typ": c.get("typ")}
+                r["schild"] = {"text": self.storage.anzeige(cid) if cid == "fremd" else f"#{self.storage.nummer(cid)} · {self.storage.anzeige(cid, True)}", "pos": r["grid"].get("owner_pos"), "typ": c.get("typ")}
             if r.get("tisch"): self._table_status(r, result)
             for it in r["items"]: it.setdefault("label", self.short_label(it))
-        result["legende"] = self._legende(result)
+        self._team_zeilen(result); result["legende"] = self._legende(result)
         result["zeit_ms"] = int((time.time() - t0) * 1000)
         return result

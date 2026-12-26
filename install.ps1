@@ -4,11 +4,13 @@
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
-    $basis = 'https://raw.githubusercontent.com/Kryschtzyk/robrun-overlay/main'
+    $kanal = 'main'
+    $name = 'RobRun-Overlay'
+    $basis = "https://raw.githubusercontent.com/Kryschtzyk/robrun-overlay/$kanal"
     $pyUrl = 'https://github.com/astral-sh/python-build-standalone/releases/download/20251014/cpython-3.12.12%2B20251014-x86_64-pc-windows-msvc-install_only_stripped.tar.gz'
     $pySha = '3c8b9b10a933909c98b9916297e2093b24a9c2abaa23df1c2622c2bfe052cb94'
     $laufzeit = '1'
-    $ziel = Join-Path $env:LOCALAPPDATA 'RobRun-Overlay'
+    $ziel = Join-Path $env:LOCALAPPDATA $name
     $py = Join-Path $ziel 'python\python.exe'
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ('robrun-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     function Schritt($t) { Write-Host ''; Write-Host "> $t" -ForegroundColor Green }
@@ -23,19 +25,20 @@
         Start-Sleep -Milliseconds 700
     }
     try {
-        Write-Host 'RobRun-Overlay' -ForegroundColor Cyan
+        Write-Host $name -ForegroundColor Cyan
         if (-not [Environment]::Is64BitOperatingSystem) { throw 'Es wird ein 64-Bit-Windows gebraucht.' }
         if (-not (Get-Command tar.exe -ErrorAction SilentlyContinue)) { throw 'Windows ist zu alt (tar.exe fehlt). Bitte Windows Update ausfuehren.' }
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         New-Item -ItemType Directory -Force $tmp, $ziel, (Join-Path $ziel 'data') | Out-Null
         Beenden $ziel
+        if ($kanal -ne 'main') { Set-Content (Join-Path $ziel 'kanal.txt') $kanal -Encoding ASCII; Beenden (Join-Path $env:LOCALAPPDATA 'RobRun-Overlay') }
 
         # Daten aus einer frueheren ZIP-Version uebernehmen (nur kopieren, der alte Ordner bleibt unveraendert)
         $daten = Join-Path $ziel 'data'
         if (-not (Test-Path (Join-Path $daten 'settings.json'))) {
-            $orte = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), (Join-Path $env:USERPROFILE 'Downloads')) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
-            $alt = $orte | ForEach-Object { Get-ChildItem $_ -Directory -Recurse -Depth 3 -Filter 'RobRun-Overlay*' -ErrorAction SilentlyContinue } |
-                Where-Object { (Test-Path (Join-Path $_.FullName 'src\app.py')) -and (Test-Path (Join-Path $_.FullName 'data\settings.json')) } |
+            $orte = @($(if ($kanal -ne 'main') { $env:LOCALAPPDATA }), [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), (Join-Path $env:USERPROFILE 'Downloads')) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+            $alt = $orte | ForEach-Object { Get-ChildItem $_ -Directory -Recurse -Depth $(if ($_ -eq $env:LOCALAPPDATA) { 0 } else { 3 }) -Filter 'RobRun-Overlay*' -ErrorAction SilentlyContinue } |
+                Where-Object { $_.FullName -ne $ziel -and (Test-Path (Join-Path $_.FullName 'src\app.py')) -and (Test-Path (Join-Path $_.FullName 'data\settings.json')) } |
                 Sort-Object { (Get-Item (Join-Path $_.FullName 'data\settings.json')).LastWriteTime }, { (Get-Item (Join-Path $_.FullName 'data')).LastWriteTime } -Descending | Select-Object -First 1
             if ($alt) {
                 Schritt "Uebernehme Lager und Einstellungen aus $($alt.FullName)"
@@ -77,7 +80,7 @@
         $ws = New-Object -ComObject WScript.Shell
         foreach ($o in [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs')) {
             if (-not $o) { continue }
-            $v = $ws.CreateShortcut((Join-Path $o 'RobRun-Overlay.lnk'))
+            $v = $ws.CreateShortcut((Join-Path $o "$name.lnk"))
             $v.TargetPath = Join-Path $ziel 'python\pythonw.exe'
             $v.Arguments = '-E -s "' + (Join-Path $ziel 'starter.py') + '"'
             $v.WorkingDirectory = $ziel
@@ -91,8 +94,8 @@
         Write-Host 'Fertig!' -ForegroundColor Green
         Write-Host ' - Das Overlay laeuft. Symbol: unten rechts neben der Uhr.'
         Write-Host ' - Im Spiel "Randloses Fenster" einstellen und das Inventar mit TAB oeffnen.'
-        Write-Host ' - Naechstes Mal: "RobRun-Overlay" auf dem Desktop doppelklicken. Updates kommen von selbst.'
-        if ($alt) { Write-Host " - Der alte Ordner wird nicht mehr gebraucht: $($alt.FullName)" }
+        Write-Host (' - Naechstes Mal: "' + $name + '" auf dem Desktop doppelklicken. Updates kommen von selbst.')
+        if ($alt -and $kanal -eq 'main') { Write-Host " - Der alte Ordner wird nicht mehr gebraucht: $($alt.FullName)" }
     } catch {
         Write-Host ''
         Write-Host "Das hat nicht geklappt: $($_.Exception.Message)" -ForegroundColor Red

@@ -6,11 +6,12 @@ Inoffizielles Helfer-Overlay für **ROB RUN** (Windows 10/11). Sobald du dein In
 |---|---|
 | 🟩 **NEHMEN / TISCH** | braucht der Sammeltisch gerade |
 | 🟦 **BEHALTEN** | für spätere Sammlungen |
+| 🟪 **FÜR MAX** | braucht ein Mitspieler, du nicht |
 | 🟧 **5 ZU VIEL** | 5 Stück davon kannst du verkaufen |
 | 🟥 **VERKAUFEN** | braucht keine Sammlung, bringt Geld |
 | ⬜ **WEGWERFEN** | kaum etwas wert |
 
-Dazu: Wert der Tasche, fehlende Items, Bestand aller Lager, Bohrer-Anzahl an Schlüsseln, Grow-Timer und Abgleich mit Freunden.
+Dazu: Wert der Tasche, fehlende Items, Bestand aller Lager, Bohrer-Anzahl an Schlüsseln, Grow-Timer, gemeinsame Lager im Team und Tausch im Clan.
 
 ## Installieren
 
@@ -49,11 +50,30 @@ Von Hand: Rechtsklick auf das Symbol neben der Uhr → „Nach Updates suchen“
 
 Mehr dazu in der [Kurzanleitung](ANLEITUNG.txt).
 
+## Zusammen spielen
+
+Unter **F11 → Team & Clan**. Einer klickt „Neuer Code“ und schickt ihn den anderen, die fügen ihn ein.
+
+**Team** (Party, 2 bis 3 Leute, ihr kommt gegenseitig an eure Lager)
+
+- Alle sehen dieselben Lager und Autos. Räumt einer um oder nimmt etwas heraus, ist es nach wenigen Sekunden bei allen aktuell, auch ohne das Lager zu öffnen.
+- Öffnest du ein Lager, steht in der Übersicht, was sich seit deinem letzten Besuch geändert hat und durch wen.
+- **F10 → Lager anklicken** zeigt den Lagerplan: wo genau was liegt. **F10 → Team-Verlauf** zeigt, wer was genommen oder hineingelegt hat.
+- Sammeltisch, Grow-Timer und die Taschen zählen gemeinsam: Hat ein Mitspieler ein fehlendes Teil schon eingesteckt, musst du es nicht auch noch suchen.
+- Lager haben bei allen dieselbe Nummer, „liegt in Lager 3“ stimmt also für jeden.
+
+**Clan** (beliebig viele)
+
+- Geteilt wird nur, was jemand für Sammlungen braucht und was er übrig hat. Niemand sieht, was in deinen Lagern liegt oder wo sie stehen.
+- **F10 → Clan-Tausch** zeigt, wem du etwas geben kannst und wen du nach fehlenden Teilen fragen kannst.
+
+Den Team-Code nur Leuten geben, die auch an deine Lager dürfen. Die Daten laufen verschlüsselt über ntfy.sh (kostenlos, ohne Konto).
+
 ## Gut zu wissen
 
 - Das Overlay liest nur den Bildschirm. Es greift nicht ins Spiel ein, liest keinen Spielspeicher und drückt keine Tasten.
 - Es ist ein Fan-Projekt ohne Verbindung zu den Machern des Spiels. Ob solche Hilfen erlaubt sind, entscheiden sie. Benutzung auf eigene Verantwortung.
-- Lager, Einstellungen und Bilder bleiben auf deinem PC. Ins Internet geht es nur für Updates, Item-Daten von MetaForge und, wenn du es selbst einschaltest, für den Freunde-Abgleich (ntfy.sh) und Telegram.
+- Lager, Einstellungen und Bilder bleiben auf deinem PC. Ins Internet geht es nur für Updates, Item-Daten von MetaForge und, wenn du es selbst einschaltest, für Team und Clan (ntfy.sh, verschlüsselt) und Telegram.
 - Item-Daten und -Bilder: [MetaForge](https://metaforge.app/rob-run). Rechte am Spiel und seinen Grafiken liegen bei den jeweiligen Inhabern.
 
 ## Entfernen

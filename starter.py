@@ -77,9 +77,38 @@ def neu_starten(extra=()):
     subprocess.Popen([sys.executable, "-E", "-s", str(ROOT / "starter.py"), *extra], cwd=str(ROOT), close_fds=True)
 
 
+def allein():
+    """Laeuft das Overlay schon? Zwei gleichzeitig wuerden doppelt zeichnen. Die Testversion loest die normale ab und umgekehrt."""
+    if sys.platform != "win32": return True
+    import ctypes
+    from ctypes import wintypes as w
+    k = ctypes.WinDLL("kernel32", use_last_error=True); k.CreateMutexW.restype = k.OpenProcess.restype = w.HANDLE; k.CreateMutexW.argtypes = [w.LPVOID, w.BOOL, w.LPCWSTR]
+    k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]; k.CloseHandle.argtypes = [w.HANDLE]; k.TerminateProcess.argtypes = [w.HANDLE, w.UINT]
+    k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+    allein.schloss = k.CreateMutexW(None, False, "RobRunOverlay-" + hashlib.md5(str(ROOT).lower().encode()).hexdigest()[:12])
+    if ctypes.get_last_error() == 183: return False                       # gleiche Installation laeuft schon
+    andere = ROOT.with_name("RobRun-Overlay" if ROOT.name == "RobRun-Overlay-Test" else "RobRun-Overlay-Test") / "python"
+    if ROOT.name in ("RobRun-Overlay", "RobRun-Overlay-Test") and andere.exists():
+        pids = (w.DWORD * 4096)(); n = w.DWORD(); ctypes.WinDLL("psapi").EnumProcesses(pids, ctypes.sizeof(pids), ctypes.byref(n))
+        for pid in pids[:n.value // 4]:
+            h = k.OpenProcess(0x1001, False, pid)                        # beenden + Pfad lesen
+            if not h: continue
+            b = ctypes.create_unicode_buffer(1024); l = w.DWORD(1024)
+            if k.QueryFullProcessImageNameW(h, 0, b, ctypes.byref(l)) and pathlib.Path(b.value).parent == andere: k.TerminateProcess(h, 0); log("Andere Version (Test/normal) beendet")
+            k.CloseHandle(h)
+    return True
+
+
 def main():
     if "--warte" in sys.argv: warte_auf(int(sys.argv[sys.argv.index("--warte") + 1]))
     (ROOT / "data").mkdir(exist_ok=True)
+    try: frei = allein()
+    except Exception as e: frei = True; log(f"Pruefung auf zweiten Start nicht moeglich: {e}")
+    if not frei:
+        if "--still" not in sys.argv:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, "Das Overlay läuft schon.\n\nDu findest es als Symbol unten rechts neben der Uhr.", "RobRun-Overlay", 0x40)
+        return
     if PROBE.exists() and nummer(PROBE) >= 2: zurueck()          # zweimal hintereinander nicht hochgekommen (Absturz ohne Fehlermeldung)
     else: einspielen()
     if PROBE.exists(): PROBE.write_text(str(nummer(PROBE) + 1), encoding="utf-8")
@@ -93,7 +122,7 @@ def main():
         try:
             with open(ROOT / "data" / "fehler.log", "a", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + text + "\n")
         except OSError: pass
-        if PROBE.exists() and zurueck(): neu_starten(); return
+        if PROBE.exists() and zurueck(): neu_starten(("--warte", str(os.getpid()))); return
         if sys.platform == "win32":
             import ctypes
             ctypes.windll.user32.MessageBoxW(None, "Das Overlay konnte nicht starten. Bitte ein Foto davon machen:\n\n" + text[-900:], "RobRun-Overlay", 0x10)

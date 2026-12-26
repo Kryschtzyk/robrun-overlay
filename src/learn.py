@@ -82,8 +82,8 @@ class LearnStore:
 def load_custom():
     return json.load(open(CUSTOM, encoding="utf-8")) if CUSTOM.exists() else []
 
-def add_custom(name, farbe, gruppe="Valuables", value=0):
-    items = load_custom(); iid = "eigen-" + "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-")
+def add_custom(name, farbe, gruppe="Valuables", value=0, iid=None):
+    items = load_custom(); iid = iid or "eigen-" + "".join(c if c.isalnum() else "-" for c in name.lower()).strip("-")
     if not any(i["id"] == iid for i in items):
         items.append({"id": iid, "name": name, "rarity": RAR_FARBE.get(farbe), "farbe": farbe, "gruppe": gruppe,
                       "category": "Eigene", "value": value or None, "icon": ""})

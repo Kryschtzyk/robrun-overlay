@@ -28,15 +28,22 @@ WAS DIE SCHILDER HEISSEN
 
  GRÜN    NEHMEN / TISCH   braucht der Sammeltisch gerade
  BLAU    BEHALTEN         für spätere Sammlungen
+ VIOLETT FÜR MAX        braucht ein Mitspieler, du nicht
  ORANGE  5 ZU VIEL        5 Stück davon kannst du verkaufen
  ROT     VERKAUFEN        braucht keine Sammlung, bringt Geld
  GRAU    WEGWERFEN        kaum etwas wert
 
 
-MIT FREUNDEN VERBINDEN
+ZUSAMMEN SPIELEN (F11 -> Team & Clan)
 
- F11 -> Freunde: den Code vom Freund einfügen, Haken bei "Sync aktiv" setzen,
- "Jetzt abgleichen" klicken. Danach seht ihr, was der andere braucht und hat.
+ TEAM  2 bis 3 Leute in einer Party. Lager, Autos, Sammeltisch, Taschen und
+       Grow-Timer sind bei allen gleich. Einer klickt "Neuer Code", die anderen
+       fügen ihn ein. Den Code nur Leuten geben, die an eure Lager dürfen.
+ CLAN  beliebig viele. Zeigt nur, wer was braucht und wer was übrig hat.
+
+ F10 -> Lager anklicken   wo genau was liegt
+ F10 -> Team-Verlauf      wer hat was genommen oder hineingelegt
+ F10 -> Clan-Tausch       wem du etwas geben, wen du fragen kannst
 
 
 TASTEN (änderbar unter F11 -> Allgemein)

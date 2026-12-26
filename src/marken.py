@@ -16,7 +16,7 @@ MARKEN = {
     "unbekannt":  (QColor(240, 240, 240),  SCHWARZ,            True,  "frage",   "",           "nicht erkannt – F8 zuordnen"),
     "warnung":    (QColor(255, 0, 220),    SCHWARZ,            True,  "achtung", "BEHALTEN!", "nicht verkaufen – für Sammlung"),
     "fehlt":      (QColor(235, 235, 235),  QColor(240, 240, 240), False, "kreis", "FEHLT",     "fehlt noch"),
-    "kumpel":     (QColor(172, 128, 255),  SCHWARZ,            True,  "person",  "",           "braucht dein Freund"),
+    "kumpel":     (QColor(172, 128, 255),  SCHWARZ,            True,  "person",  "",           "braucht ein Mitspieler"),
     "egal":       (QColor(150, 150, 150),  QColor(200, 200, 200), False, None,   "",           "Ausrüstung"),
 }
 

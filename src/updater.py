@@ -8,7 +8,10 @@ import base64, hashlib, json, pathlib, shutil, sys, threading, time, urllib.pars
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = "Kryschtzyk/robrun-overlay"; BASIS = f"https://raw.githubusercontent.com/{REPO}"
-BEFEHL = f"irm {BASIS}/main/install.ps1 | iex"
+def kanal(root=ROOT):
+    """'main' = fuer alle, 'test' = Testversion (steht in kanal.txt, die nur das Test-Installationsprogramm anlegt)."""
+    try: return "test" if (root / "kanal.txt").read_text(encoding="utf-8").strip() == "test" else "main"
+    except (OSError, UnicodeDecodeError): return "main"
 LAUFZEIT = 1                                     # Stand von Python + Paketen; braucht ein Update mehr, muss der Installationsbefehl neu laufen
 ERLAUBT = ("src/", "assets/", "data/learned/")   # dazu nur einzelne, bekannte Dateien:
 EINZELN = {"starter.py", "download_icons.py", "README.md", "ANLEITUNG.txt", "start.bat", "start_debug.bat",
@@ -89,7 +92,7 @@ def laden(m, roh, root, ziel, fortschritt=None):
 
 def suchen(root=ROOT):
     """-> (zustand, version, text): 'aktuell' | 'bereit' | 'gesperrt' | 'neu_installieren'"""
-    upd = root / "update"; roh = _holen(f"{BASIS}/main/version.json"); m = lesen(roh); nr = m["version"]
+    upd = root / "update"; roh = _holen(f"{BASIS}/{kanal(root)}/version.json"); m = lesen(roh); nr = m["version"]
     if nr <= installiert(root): return "aktuell", nr, ""
     try:
         if nr <= int((upd / "gesperrt").read_text(encoding="utf-8")): return "gesperrt", nr, ""
@@ -127,7 +130,7 @@ class Dienst(threading.Thread):
 
 def installieren(ziel):
     """Vom Installationsbefehl aufgerufen: alles frisch laden und direkt einsetzen."""
-    ziel = pathlib.Path(ziel); roh = _holen(f"{BASIS}/main/version.json"); m = lesen(roh); zwischen = ziel / "update" / "frisch"
+    ziel = pathlib.Path(ziel); roh = _holen(f"{BASIS}/{kanal(ziel)}/version.json"); m = lesen(roh); zwischen = ziel / "update" / "frisch"
     if m.get("laufzeit", 1) > LAUFZEIT: raise SystemExit("Installationsprogramm ist veraltet, bitte in ein paar Minuten noch einmal versuchen.")
     shutil.rmtree(zwischen, ignore_errors=True)
     laden(m, roh, ziel, zwischen, lambda i, n: print(f"\r  Datei {i} von {n} ", end="", flush=True)); print()

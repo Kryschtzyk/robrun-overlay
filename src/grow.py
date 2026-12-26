@@ -40,6 +40,7 @@ class Grow:
 
     # ---------- Zeiten ----------
     def zyklen(self):
+        if self.d.get("team_zyklen"): return self.d["team_zyklen"]          # Timer vom Mitspieler uebernommen: seine Tische gelten
         return [zyklus_s(t) for t in self.d["tische"]] or [BASIS_S]
 
     def status(self, now=None):
@@ -50,12 +51,16 @@ class Grow:
                 "zyklus_min": min(z), "zyklus_max": max(z), "bereit_um": self.d["start"] + max(z)}
 
     def start(self, wann=None, grund="von Hand"):
-        self.d["start"] = wann or time.time(); self.d["gemeldet"] = False
+        self.d["start"] = wann or time.time(); self.d["gemeldet"] = False; self.d.pop("team_zyklen", None)
         self.d["verlauf"] = (self.d.get("verlauf") or [])[-49:] + [{"zeit": time.strftime("%Y-%m-%d %H:%M"), "grund": grund}]
         self.save()
 
     def stop(self):
-        self.d["start"] = None; self.d["gemeldet"] = False; self.save()
+        self.d["start"] = None; self.d["gemeldet"] = False; self.d["gestoppt"] = time.time(); self.d.pop("team_zyklen", None); self.save()
+
+    def vom_team(self, start, zyklen, name):
+        """Ein Mitspieler hat im gemeinsamen Grow Room geerntet."""
+        self.start(start, f"Ernte von {name}"); self.d["team_zyklen"] = [int(z) for z in zyklen]; self.d["team_start"] = start; self.save()
 
     def faellig_melden(self):
         """True genau einmal, wenn der erste Tisch reif ist."""
