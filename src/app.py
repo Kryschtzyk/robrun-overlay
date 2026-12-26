@@ -45,7 +45,7 @@ def cursor_pos():
     if sys.platform != "win32": return None
     class P(ctypes.Structure): _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
     p = P(); ctypes.windll.user32.GetCursorPos(ctypes.byref(p)); return (p.x, p.y)
-from capture import Capture
+from capture import Capture, monitor_lage
 from keys import Keys
 import karte
 
@@ -973,6 +973,13 @@ def _log_errors():
     def hook(t, v, tb):
         with open(log, "a", encoding="utf-8") as f: f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + "".join(traceback.format_exception(t, v, tb)) + "\n")
     sys.excepthook = hook
+    try:
+        import faulthandler
+        d = log.parent / "absturz.log"
+        if d.exists() and d.stat().st_size > 200_000: d.write_text("")
+        _log_errors.datei = open(d, "a", encoding="utf-8"); _log_errors.datei.write(time.strftime("%Y-%m-%d %H:%M:%S Start\n")); _log_errors.datei.flush()
+        faulthandler.enable(_log_errors.datei, all_threads=True)      # harte Abstuerze (ohne Python-Fehlermeldung) festhalten
+    except Exception: pass
     threading.excepthook = lambda a: hook(a.exc_type, a.exc_value, a.exc_traceback)
 
 
@@ -982,7 +989,7 @@ def main():
     import theme; app.setStyleSheet(theme.QSS)
     lock = threading.Lock(); engine = Engine()
     cfg = appsettings.load()
-    cap_rect = list(Capture(cfg.get("monitor", 0)).rect)
+    cap_rect = list(monitor_lage(cfg.get("monitor", 0))[1])
     appsettings.umstellen(); status = StatusAnzeige(cap_rect); overlay = Overlay(cap_rect, status)
     worker = Worker(engine, lock); worker.result.connect(overlay.set_result)
     from sync import Sync
@@ -1033,7 +1040,7 @@ def main():
         def applied():
             c = appsettings.load()
             if c.get("monitor", 0) != worker.cfg.get("monitor", 0):      # Monitor umgestellt -> sofort umziehen, kein Neustart noetig
-                cap = Capture(c.get("monitor", 0)); r = cap.rect; cap.close(); worker.monitor_wahl = c.get("monitor", 0) or None; worker.neustart = True
+                r = monitor_lage(c.get("monitor", 0))[1]; worker.monitor_wahl = c.get("monitor", 0) or None; worker.neustart = True
                 overlay.setGeometry(QRect(*r)); status.schirm = r; status.b = 0; cap_rect[:] = r
                 log(f"Monitor umgestellt auf {c.get('monitor', 0)} {r}"); QTimer.singleShot(300, lambda: overlay.test(4))
             worker.cfg = c; overlay.cfg = status.cfg = c; overlay.neu_zeichnen(); status._alt = None; status.tick()

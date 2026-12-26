@@ -10,24 +10,45 @@ import time
 import numpy as np
 
 
+def _dxcam():
+    """dxcam laden und einen Fehler darin beheben (0.3.0): release() ruft bei COM-Objekten von Hand Release() auf, comtypes tut das beim
+    Aufraeumen noch einmal. Das passiert bei jedem Wechsel der Ausschnittsgroesse und liess das Programm ab und zu ohne Meldung abstuerzen."""
+    import dxcam
+    from dxcam.core.dxgi_duplicator import DXGIDuplicator
+    from dxcam.core.stagesurf import StageSurface
+    if not getattr(StageSurface, "_robrun", False):
+        def flaeche_frei(self):
+            self.width = self.height = 0; self.interface = None; self.texture = None      # comtypes gibt beides genau einmal frei
+        def dup_frei(self):
+            if self.duplicator is not None: self.release_frame(); self.duplicator = None
+        StageSurface.release = flaeche_frei; DXGIDuplicator.release = dup_frei; StageSurface._robrun = True
+    return dxcam
+
+
+def monitor_lage(monitor=0):
+    """-> (Nummer, (links, oben, breite, hoehe)); 0 = automatisch der Hauptmonitor. Oeffnet keine Aufnahme."""
+    import mss
+    with mss.mss() as s:
+        mons = s.monitors
+        if monitor < 1 or monitor >= len(mons):            # Hauptmonitor liegt bei 0,0
+            monitor = next((i for i in range(1, len(mons)) if (mons[i]["left"], mons[i]["top"]) == (0, 0)), 1)
+        m = mons[monitor]
+    return monitor, (m["left"], m["top"], m["width"], m["height"])
+
+
 class Capture:
     def __init__(self, monitor=1):
         import mss
         self.sct = None; self.cam = None; self.info = ""; self.voll = None      # voll: letztes ganzes Bild (Leinwand)
-        with mss.mss() as s:
-            mons = s.monitors
-            if monitor < 1 or monitor >= len(mons):        # 0 = automatisch: Hauptmonitor (liegt bei 0,0)
-                monitor = next((i for i in range(1, len(mons)) if (mons[i]["left"], mons[i]["top"]) == (0, 0)), 1)
-            m = mons[monitor]
-        self.monitor = monitor; self.rect = (m["left"], m["top"], m["width"], m["height"])
+        self.monitor, self.rect = monitor_lage(monitor)
         try:
-            import dxcam
+            dxcam = _dxcam()
             for idx in range(8):
                 try: cam = dxcam.create(output_idx=idx, output_color="BGR")
                 except Exception: break
                 if cam is None: break
                 w, h = cam.width, cam.height
-                if (w, h) == (m["width"], m["height"]):      # passende Ausgabe gefunden
+                if (w, h) == self.rect[2:]:      # passende Ausgabe gefunden
                     self.cam = cam; self.info = f"dxcam Ausgabe {idx}"; break
                 try: cam.release()
                 except Exception: pass

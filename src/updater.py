@@ -54,7 +54,7 @@ def installiert(root=ROOT) -> int:
     except (OSError, ValueError, KeyError, TypeError): return 0
 
 
-def _holen(url, versuche=3):
+def _holen(url, versuche=5):
     for i in range(versuche):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "robrun-overlay", "Cache-Control": "no-cache"}), timeout=25) as r: return r.read()

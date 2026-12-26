@@ -12,6 +12,12 @@
     $py = Join-Path $ziel 'python\python.exe'
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ('robrun-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
     function Schritt($t) { Write-Host ''; Write-Host "> $t" -ForegroundColor Green }
+    function Laden($url, $datei) {
+        for ($n = 1; ; $n++) {
+            try { Invoke-WebRequest $url -OutFile $datei -UseBasicParsing; return }
+            catch { if ($n -ge 5) { throw "Download fehlgeschlagen ($($_.Exception.Message))" }; Start-Sleep (3 * $n) }
+        }
+    }
     function Beenden($ordner) {
         Get-Process pythonw, python -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($ordner + '\', 'OrdinalIgnoreCase') } | Stop-Process -Force -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 700
@@ -42,7 +48,7 @@
         if (-not ((Test-Path $py) -and (Test-Path $stand) -and ((Get-Content $stand -Raw).Trim() -eq $laufzeit))) {
             Schritt 'Lade Python (21 MB) ...'
             $tgz = Join-Path $tmp 'python.tar.gz'
-            Invoke-WebRequest $pyUrl -OutFile $tgz -UseBasicParsing
+            Laden $pyUrl $tgz
             if ((Get-FileHash $tgz -Algorithm SHA256).Hash -ne $pySha) { throw 'Python wurde nicht vollstaendig geladen. Bitte noch einmal versuchen.' }
             $alterPy = Join-Path $ziel 'python'
             if (Test-Path $alterPy) { Remove-Item $alterPy -Recurse -Force }
@@ -50,7 +56,7 @@
             if ($LASTEXITCODE -ne 0 -or -not (Test-Path $py)) { throw 'Python konnte nicht entpackt werden.' }
             Schritt 'Lade Bausteine fuer Bilderkennung und Anzeige (ca. 130 MB, dauert etwas) ...'
             $anf = Join-Path $tmp 'anforderungen.txt'
-            Invoke-WebRequest "$basis/anforderungen.txt" -OutFile $anf -UseBasicParsing
+            Laden "$basis/anforderungen.txt" $anf
             & $py -E -s -m pip install --disable-pip-version-check --no-warn-script-location --no-deps --only-binary ':all:' --require-hashes -q -r $anf
             if ($LASTEXITCODE -ne 0) { throw 'Die Bausteine konnten nicht geladen werden.' }
             & $py -E -s -c 'import numpy, cv2, PySide6.QtWidgets, PIL, mss'
@@ -60,7 +66,7 @@
 
         Schritt 'Lade das Overlay ...'
         $up = Join-Path $tmp 'updater.py'
-        Invoke-WebRequest "$basis/src/updater.py" -OutFile $up -UseBasicParsing
+        Laden "$basis/src/updater.py" $up
         & $py -E -s $up --installieren $ziel
         if ($LASTEXITCODE -ne 0) { throw 'Das Overlay konnte nicht geladen werden.' }
 
