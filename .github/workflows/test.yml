@@ -41,3 +41,24 @@ jobs:
           Start-Process cmd -ArgumentList '/c', "`"$z\start.bat`"" -WorkingDirectory $z
           Start-Sleep 25
           if (-not (Get-Process pythonw -ErrorAction SilentlyContinue)) { Get-Content "$z\data\startfehler.txt"; throw 'start.bat startet nicht' }
+      - name: Echtes Update aus dem Internet laden und einspielen
+        shell: powershell
+        run: |
+          $z = Join-Path $env:LOCALAPPDATA 'RobRun-Overlay'
+          Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+          $v = [IO.File]::ReadAllText("$z\version.json")
+          [IO.File]::WriteAllText("$z\version.json", ($v -replace '\\"version\\": \d+', '\"version\": 1'))
+          Add-Content "$z\src\karte.py" '# alt' -Encoding ASCII
+          Set-Content "$z\data\state.json" '{}' -Encoding ASCII; Remove-Item "$z\data\scan.log"
+          $start = { Start-Process "$z\python\pythonw.exe" -ArgumentList ('-E -s "' + "$z\starter.py" + '"') -WorkingDirectory $z }
+          & $start; Start-Sleep 60
+          if (-not (Select-String "$z\data\scan.log" -Pattern 'Update-Suche: bereit' -Quiet)) { Get-Content "$z\data\scan.log"; throw 'Update nicht geladen' }
+          if (-not (Select-String "$z\src\karte.py" -Pattern '^# alt' -Quiet)) { throw 'zu frueh eingespielt' }
+          Stop-Process -Name pythonw -Force; Start-Sleep 2
+          & $start; Start-Sleep 35
+          Get-Content "$z\data\scan.log" -Encoding UTF8
+          if (-not (Select-String "$z\data\scan.log" -Pattern 'Update eingespielt: Version 1' -Quiet)) { throw 'nicht eingespielt' }
+          if (Select-String "$z\src\karte.py" -Pattern '^# alt' -Quiet) { throw 'Datei nicht ersetzt' }
+          if (Test-Path "$z\update\probe") { throw 'neue Version nicht bestaetigt' }
+          if (-not (Test-Path "$z\data\state.json")) { throw 'eigene Daten weg' }
+          if (-not (Get-Process pythonw -ErrorAction SilentlyContinue)) { throw 'laeuft nicht' }
