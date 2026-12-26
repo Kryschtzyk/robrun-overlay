@@ -140,7 +140,7 @@ class Dashboard(GameWindow):
         # rechts: Inhalt
         right = QWidget(); rv = QVBoxLayout(right); rv.setContentsMargins(0, 0, 0, 0)
         top = QHBoxLayout(); self.head = QLabel(); self.head.setObjectName("h2"); top.addWidget(self.head, 1)
-        self.sort = QComboBox(); self.sort.addItems(["Sortierung: Wert", "Sortierung: Name", "Sortierung: Anzahl", "Sortierung: Seltenheit"])
+        self.sort = QComboBox(); self.sort.addItems(["Sortierung: Wert", "Sortierung: Name", "Sortierung: Anzahl", "Sortierung: Seltenheit", "Sortierung: Spieler"])
         self.sort.currentIndexChanged.connect(self.fill_items); top.addWidget(self.sort)
         self.b_plan = QPushButton("Lagerplan"); self.b_plan.setCheckable(True); self.b_plan.setChecked(True); self.b_plan.setToolTip("Zeigt, wo im Lager jedes Item liegt"); self.b_plan.toggled.connect(self.fill_items); top.addWidget(self.b_plan)
         self.search = QLineEdit(); self.search.setPlaceholderText("Item suchen …"); self.search.textChanged.connect(self.fill_items)
@@ -210,7 +210,7 @@ class Dashboard(GameWindow):
             st = {k: dict(v) for k, v in self.engine.storage.state["container"].items()}
             opened = set(getattr(self.engine, "open_containers", set()) or set())
             need = self.engine.rules.need()
-            fehlt = self.engine.fehlt_in_sammlungen(); weg = self.engine.kann_weg(); self.hoch = self.engine.rules.hoechstbedarf()
+            self.wo = self.engine.wo_liegt(); fehlt = self.engine.fehlt_in_sammlungen(); weg = self.engine.kann_weg(); self.hoch = self.engine.rules.hoechstbedarf()
             friends = dict(getattr(self.engine, "friends", {}) or {}); team = self.engine.team; S = self.engine.storage
             self.verlauf_daten = [dict(e) for e in team.verlauf] if team else []; self.uhr = S.uhr(); self.ich = S.wer
             nr = S.nummern(); self.anz = {k: S.anzeige(k) for k in st}; self.nr = nr
@@ -285,6 +285,15 @@ class Dashboard(GameWindow):
         if fremd and not self.only_own.isChecked(): rows.append(("t2", "titel", "FREMDE UND UNBEKANNTE", "")); lager(fremd)
         return rows
 
+    def _bei(self, i): return self.engine.bei_wem(self.wo.get(i, []))
+    def _where(self, items): return {i: [(f"bei {w}: " if w else "bei dir: ") + o for w, o in self.engine.bei_wem(self.wo.get(i, []), 9)] for i in items}
+
+    def _wer_text(self, i):
+        """Kurz unter dem Item: bei wem liegt es? 'bei dir · Lager 2' / 'Max · Lager 1' / 'du 3 · Max 2'"""
+        o = self.wo.get(i, []); wer = list(dict.fromkeys(t[3] for t in o))
+        if len(wer) == 1: p = list(dict.fromkeys(t[4] for t in o)); return f"{wer[0] or 'bei dir'} · {p[0]}" + (f" +{len(p) - 1}" if len(p) > 1 else "")
+        return " · ".join(f"{w or 'du'} {sum(t[0] for t in o if t[3] == w)}" for w in wer[:3])
+
     @staticmethod
     def _auto(c): return c.get("typ") == "fahrzeug" or c.get("typ") == "team" and c.get("art") == "fahrzeug"
 
@@ -340,7 +349,7 @@ class Dashboard(GameWindow):
                 if k == "tasche" or c.get("typ") in ("lager", "fahrzeug"):
                     for i, n in c.get("items", {}).items():
                         items[i] = items.get(i, 0) + n; where.setdefault(i, []).append(f"{self.anz.get(k, k)}: {n}")
-            title = "Alle Lager zusammen"
+            title = "Alle Lager zusammen"; where = self._where(items)
         elif person is not None:
             items = {}
             for k in self.gruppen[person]:
@@ -354,10 +363,7 @@ class Dashboard(GameWindow):
                     if fo: where.setdefault(r["id"], []).append(fo.replace("📍 ", ""))
         elif cur == "weg":
             items = {i: e[0] for i, e in self.weg.items()}; title = "Verkaufen & Wegwerfen"
-            for k, c in self.state.items():
-                if k == "tasche" or c.get("typ") in ("lager", "fahrzeug"):
-                    for i, n in c.get("items", {}).items():
-                        if i in items: where.setdefault(i, []).append(f"{self.anz.get(k, k)}: {n}")
+            where = self._where(items)
         elif cur.startswith(("fb:", "fh:", "ft:")):
             e = self.friends.get(cur[3:], {})
             items = dict(e.get({"fb:": "bedarf", "fh:": "bestand", "ft:": "tasche"}[cur[:3]]) or {})
@@ -371,8 +377,9 @@ class Dashboard(GameWindow):
         if q: items = {k: v for k, v in items.items() if q in self.name(k).lower() or q in self.cat.get(k, {}).get("name", "").lower()}
         rar = {"rot": 0, "gold": 1, "lila": 2, "gruen": 3, "grau": 4}
         keyf = [lambda kv: -(self.cat.get(kv[0], {}).get("value") or 0) * kv[1], lambda kv: self.name(kv[0]).lower(),
-                lambda kv: -kv[1], lambda kv: (rar.get(self.cat.get(kv[0], {}).get("farbe"), 9), self.name(kv[0]).lower())][self.sort.currentIndex()]
-        self.tiles.clear(); total = 0; needed = 0
+                lambda kv: -kv[1], lambda kv: (rar.get(self.cat.get(kv[0], {}).get("farbe"), 9), self.name(kv[0]).lower()),
+                lambda kv: ([(w != "", w.lower()) for w, _ in self._bei(kv[0])] or [(True, "~")], -(self.cat.get(kv[0], {}).get("value") or 0) * kv[1])][self.sort.currentIndex()]
+        self.tiles.clear(); total = 0; needed = 0; zeigen_wer = cur in (ALLE, "weg") and bool(self.person); self.liegt = {r["id"]: r["liegt"] for r in self.fehlt if r.get("liegt")}
         if cur.startswith("fb:"):   # was ich habe, zuerst
             own = {}
             for kk, c in self.state.items():
@@ -405,8 +412,10 @@ class Dashboard(GameWindow):
             if nd: tip.append(f"Noch für Sammlungen gebraucht: {nd}")
             if fr: tip.append("Mitspieler brauchen: " + ", ".join(f"{n} {c}" for n, c in fr))
             if cur.startswith(("fb:", "fh:", "ft:")): tip.append(f"Du hast: {mine}")
-            if where.get(k): tip.append(("Fundort: " if cur == "fehlt" else "Für Sammlung: " if cur.startswith("fb:") else "Wo: ") + ", ".join(where[k]))
+            if where.get(k): tip.append(("Fundort: " if cur == "fehlt" else "Für Sammlung: " if cur.startswith("fb:") else "Wo: ") + ("\n     " if len(where[k]) > 1 else "") + "\n     ".join(where[k]))
             it.setToolTip("\n".join(tip)); it.setTextAlignment(Qt.AlignHCenter | Qt.AlignTop)
+            if zeigen_wer and self._bei(k): it.setText(it.text() + "\n" + self._wer_text(k))
+            elif cur == "fehlt" and self.liegt.get(k): it.setText(it.text() + "\nbei " + ", ".join(self.liegt[k])); it.setForeground(QBrush(VIOLETT.lighter(115)))
             self.tiles.addItem(it)
         self.head.setText(title)
         if cur == "fehlt":

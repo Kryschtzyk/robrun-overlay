@@ -54,7 +54,7 @@ def main(api):
     B("inhalt(next(k for k in C if k != 'tasche'), {'nurdan-watch': 1, 'alcohol': 40})"); ok("B nimmt etwas heraus, A sieht es", lambda: A("lager()") == {"Schrank": {"nurdan-watch": 1, "alcohol": 40}})
     ok("Verlauf nennt B", lambda: A("E.team.verlauf[-1]['n']") == "Ben"); B.aus(); ok("B ist abgemeldet", lambda: A("[e['online'] for e in E.friends.values()]") == [False])
     A("inhalt(next(k for k in C if k != 'tasche'), {'refier-necklace': 1})"); time.sleep(5); B = Kind(T, "b", api); B("S.start()"); ok("B war aus und bekommt die Aenderung nach dem Start", lambda: B("lager()") == {"Schrank": {"refier-necklace": 1}})
-    print("    eigener Server benutzt:", A("S.empfang.eigen_da"), "| ueber ihn geschickt:", A("S.sender.eigen_zahl"), "| ueber ntfy.sh:", A("S.sender.zahl"), flush=True)
+    print("    eigener Server benutzt:", A("S.empfang.eigen_da"), "| ueber ihn geschickt:", A("S.sender.eigen_zahl"), "| ueber ntfy.sh:", A("S.sender.zahl"), flush=True); print("   ", A("log"), B("log"), flush=True)
     if os.environ.get("MIT_SERVER"): ok("eigener Server wird benutzt", lambda: A("S.empfang.eigen_da and S.sender.eigen_zahl > 0"), 30)
     pr = lambda x, art, c: x(f"[p := __import__('pruefung').Pruefung(S, '{art}', '{c}', 'Test', log.append), p.run(), [p.gut, p.zeilen]][2]")
     t = pr(A, "team", code); print("   ", t); ok("Verbindungstest: findet Ben", lambda: t[0] is True and "Ben" in t[1][-1][1], 1)

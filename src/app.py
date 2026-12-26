@@ -30,6 +30,7 @@ from PySide6.QtWidgets import QApplication, QWidget, QSystemTrayIcon, QMenu
 
 import appsettings, umgebung, werte
 LOG = pathlib.Path(__file__).resolve().parent.parent / "data" / "scan.log"
+
 def log(msg):
     try:
         if LOG.exists() and LOG.stat().st_size > 400_000: LOG.write_text("")
@@ -50,6 +51,7 @@ from keys import Keys
 import karte
 
 import marken
+VIOLETT_ = marken.MARKEN["kumpel"][0].lighter(112)          # gehoert einem Mitspieler / liegt bei ihm
 
 
 def _np_arr(shot):
@@ -613,13 +615,18 @@ class Overlay(QWidget):
             p.setFont(f_n); p.setPen(QColor(235, 235, 235))
             p.drawText(QRect(tx, y + int(3 * k), tw, int(20 * k)), Qt.AlignLeft | Qt.AlignVCenter,
                        QFontMetrics(f_n).elidedText(r["name"], Qt.ElideRight, tw))
-            if r["hat"] >= r["rest"]: wc, wt = QColor(200, 240, 60), "liegt bereit: "
-            elif r["hat"]: wc, wt = QColor(255, 170, 40), "nur teilweise: "
+            if r["hat"]:              # wer hat es und wo? meins gruen, beim Mitspieler violett
+                fm, cx, rest_w = QFontMetrics(f_w), tx, tw + int(60 * k); p.setFont(f_w); teile = []
+                for i, (wer, ort) in enumerate(r["bei"]): teile += [("  ·  ", QColor(120, 120, 120))] * bool(i) + [((f"bei {wer}: " if wer else "bei dir: ") + ort, VIOLETT_ if wer else QColor(200, 240, 60))]
+                if r["hat"] < r["rest"]: teile.insert(0, (f"{r['rest'] - r['hat']} fehl{'t' if r['rest'] - r['hat'] == 1 else 'en'} noch  ·  ", QColor(255, 170, 40)))
+                for t, c in teile:
+                    if rest_w < int(14 * k): break
+                    t = fm.elidedText(t, Qt.ElideRight, rest_w); p.setPen(c); p.drawText(QRect(cx, y + int(22 * k), rest_w, int(18 * k)), Qt.AlignLeft | Qt.AlignVCenter, t); b = fm.horizontalAdvance(t); cx += b; rest_w -= b
             else: wc, wt = (QColor(120, 190, 255), r["fundort"]) if r.get("fundort") else (QColor(140, 140, 140), "noch nicht gefunden")
-            if r["hat"]: wt += " · ".join(f"{o[1]} ×{o[0]}" for o in r["wo"])
-            p.setFont(f_w); p.setPen(wc)
-            p.drawText(QRect(tx, y + int(22 * k), tw + int(60 * k), int(18 * k)), Qt.AlignLeft | Qt.AlignVCenter,
-                       QFontMetrics(f_w).elidedText(wt, Qt.ElideRight, tw + int(60 * k)))
+            if not r["hat"]:
+                p.setFont(f_w); p.setPen(wc)
+                p.drawText(QRect(tx, y + int(22 * k), tw + int(60 * k), int(18 * k)), Qt.AlignLeft | Qt.AlignVCenter,
+                           QFontMetrics(f_w).elidedText(wt, Qt.ElideRight, tw + int(60 * k)))
             p.setFont(f_h); p.setPen(QColor(235, 235, 235))
             p.drawText(QRect(x, y, W - pad, rh), Qt.AlignRight | Qt.AlignVCenter, f"{r['rest']}×")
             y += rh
@@ -651,7 +658,7 @@ class Overlay(QWidget):
             titel = "AM SAMMELTISCH"
             rows.append(("note", s["tisch"].replace("Sammlungstisch · ", ""), QColor(220, 220, 220)))
             for l in (s.get("tisch_wo") or [])[1:]:
-                nm, _, wo = l.partition(": "); rows.append(("stat", nm, wo, LIME))
+                nm, _, wo = l.partition(": "); rows.append(("stat", nm, wo, VIOLETT_ if wo.startswith("bei ") else LIME))
             if not s.get("tisch_wo"): rows.append(("note", "Nichts davon liegt in deinen Lagern.", GRY))
         else:
             if h_:
@@ -795,9 +802,9 @@ class Overlay(QWidget):
                 if not pm.isNull(): p.drawPixmap(cx + (ic - pm.width()) // 2, cy + (rh - pm.height()) // 2, pm)
             tw = colw - ic - int(14 * k)
             p.setPen(QColor(225, 225, 225)); tx = cx + ic + int(7 * k)
-            if r.get("bei"):          # ein Clan-Mitglied hat es uebrig
+            if r.get("bei") or r.get("liegt"):          # ein Clan-Mitglied hat es uebrig
                 p.drawText(QRect(tx, cy + int(2 * k), tw, rh // 2), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(r["name"], Qt.ElideRight, tw)); p.setPen(marken.MARKEN["kumpel"][0])
-                b = r["bei"]; t = f"{b[0]} hat es übrig" if len(b) == 1 else f"{len(b)} im Clan haben es übrig"
+                b = r.get("bei") or []; t = "liegt bei " + ", ".join(r["liegt"]) if r.get("liegt") else f"{b[0]} hat es übrig" if len(b) == 1 else f"{len(b)} im Clan haben es übrig"
                 p.drawText(QRect(tx, cy + rh // 2 - int(1 * k), tw, rh // 2), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(t, Qt.ElideRight, tw))
             else: p.drawText(QRect(tx, cy, tw, rh), Qt.AlignLeft | Qt.AlignVCenter, fm.elidedText(r["name"], Qt.ElideRight, tw))
         if len(zeigen) < len(lst):

@@ -479,17 +479,36 @@ class Engine:
         return None
 
     def wo_liegt(self):
-        """item -> [(anzahl, kurz '#5'/'Tasche', name), ...] ueber Tasche + eigene Lager."""
+        """item -> [(anzahl, kurz '#5'/'Tasche', name, spieler, platz), ...] ueber Tasche, eigene und gemeinsame Lager.
+        spieler = '' bei mir, sonst Name des Mitspielers; platz = Ort ohne Spielername. Reihenfolge: meine Tasche, meine Lager, dann Mitspieler."""
         wo = {}; nr = self.storage.nummern()
         for cid, c in self.storage.state["container"].items():
             if cid != "tasche" and not c.get("bestand") and c.get("eigen") is not True: continue
             kurz = "Tasche" if cid == "tasche" else f"#{nr.get(cid, '?')}"
             name = self.storage.anzeige(cid)
-            for k, v in c.get("items", {}).items(): wo.setdefault(k, []).append((v, kurz, name))
+            wem = "" if cid == "tasche" else self.storage.besitzer_name(c); platz = name[:-len(wem) - 3] if wem and name.endswith(f" ({wem})") else name
+            for k, v in c.get("items", {}).items(): wo.setdefault(k, []).append((v, kurz, name, wem, platz))
         for name, t in self.storage.team_taschen.items():        # traegt ein Mitspieler gerade bei sich
-            for k, v in t.items(): wo.setdefault(k, []).append((v, name[:10], f"Tasche von {name}"))
-        for k in wo: wo[k].sort(key=lambda t: (t[1] != "Tasche", -t[0]))
+            for k, v in t.items(): wo.setdefault(k, []).append((v, name[:10], f"Tasche von {name}", name, "Tasche"))
+        for k in wo: wo[k].sort(key=lambda t: (t[3] != "", t[1] != "Tasche", t[3], -t[0]))
         return wo
+
+    @staticmethod
+    def bei_wem(orte, plaetze=2):
+        """[(spieler, 'Lager 2 ×3, Tasche ×1'), ...] – zuerst ich (spieler ''), dann die Mitspieler."""
+        g = {}
+        for t in orte: g.setdefault(t[3], []).append(t)
+        return [(w, ", ".join(f"{t[4]} ×{t[0]}" for t in o[:plaetze]) + (f" +{len(o) - plaetze}" if len(o) > plaetze else "")) for w, o in g.items()]
+
+    def nur_ansehen(self):
+        """item -> [Spieler]: liegt in Lagern von Mitspielern, die nicht zum gemeinsamen Bestand zaehlen."""
+        out = {}
+        for c in self.storage.state["container"].values():
+            if c.get("typ") != "team": continue
+            w = self.storage.besitzer_name(c)
+            for k in c.get("items", {}) if w else ():
+                if w not in out.setdefault(k, []): out[k].append(w)
+        return out
 
     FARB_RANG = {"rot": 0, "gold": 1, "lila": 2, "blau": 3, "gruen": 4, "grau": 5}
 
@@ -507,6 +526,8 @@ class Engine:
                 r["sets"] += 1; r["reward"] = max(r["reward"], st.get("reward") or 0)
         farben = self.cfg.get("fehlt_farben")
         if farben is not None: out = {k: r for k, r in out.items() if r["farbe"] in farben or r["farbe"] not in self.FARB_RANG}
+        for iid, namen in self.nur_ansehen().items():          # liegt bei einem Mitspieler, dessen Lager nicht mitzaehlen
+            if iid in out: out[iid]["liegt"] = namen
         for name, e in self.friends.items():          # hat es ein Clan-Mitglied uebrig?
             for iid in out.keys() & (e.get("uebrig") or {}).keys(): out[iid].setdefault("bei", []).append(name)
         liste = sorted(out.values(), key=lambda r: (-r["reward"], self.FARB_RANG.get(r["farbe"], 9), r["name"]))
@@ -533,7 +554,7 @@ class Engine:
                 unk = iid.startswith("unbekannt:")
                 hat = sum(t[0] for t in wo.get(iid, [])) if not unk else 0
                 out.append({"id": iid, "name": "Unbekanntes Item" if unk else (meta.get("name_de") or meta.get("name") or iid),
-                            "rest": rest, "need": need, "hat": hat, "wo": wo.get(iid, [])[:3], "bild": None if unk else self.bild(iid),
+                            "rest": rest, "need": need, "hat": hat, "wo": wo.get(iid, [])[:4], "bei": self.bei_wem(wo.get(iid, [])), "bild": None if unk else self.bild(iid),
                             "fundort": self.fundorte.text(iid) if (not unk and hat < rest) else None})
             out.sort(key=lambda r: (r["rest"] == 0, r["hat"] < r["rest"]))
             kurz = {"Sammlungskiste": "Sammlung", "Kiste mit seltener Sammlung": "Seltene Sammlung",
@@ -550,19 +571,21 @@ class Engine:
             if it["id"] is None: it["status"], it["label"] = "unbekannt", "F8"; continue
             rest = it["need"] - it["have"]
             if rest <= 0: it["status"], it["label"] = "egal", "DRIN"; continue
-            orte = sorted(wo.get(it["id"], []), key=lambda t: (t[1] != "Tasche", -t[0]))
+            orte = wo.get(it["id"], []); mein = sum(t[0] for t in orte if not t[3])
             hat = sum(t[0] for t in orte)
             if orte and orte[0][1] == "Tasche" and orte[0][0] >= rest:
                 it["status"], it["grund"], it["label"] = "behalten", "tisch", "TASCHE"; continue
-            if hat >= rest:
-                it["status"], it["grund"], it["label"] = "behalten", "tisch", "LAGER " + " ".join(f"{t[1]}" for t in orte[:2])
+            if hat >= rest and mein >= rest:
+                it["status"], it["grund"], it["label"] = "behalten", "tisch", "LAGER " + " ".join(t[1] for t in orte if t[1] != "Tasche" and not t[3])[:7].strip()
+            elif hat >= rest:            # ganz oder teilweise bei einem Mitspieler
+                wer = next(t[3] for t in orte if t[3]); it["status"], it["grund"], it["label"] = "behalten", "tisch", ("DU + " if mein else "BEI ") + wer[:9].upper()
             elif hat:
                 it["status"], it["label"] = "fehlt", f"FEHLT {rest - hat}"
             else:
                 it["status"], it["label"] = "fehlt", f"FEHLT {rest}"
             if hat:
                 nm = it.get("name") or it["id"]
-                hints.append(f"{nm}: " + ", ".join(f"{t[0]}× {t[2]}" for t in orte[:3]))
+                hints.append(f"{nm}: " + " · ".join((f"bei {w}: " if w else "") + o for w, o in self.bei_wem(orte)))
         st = [it["status"] for it in r["items"]]
         drin = sum(1 for it in r["items"] if it.get("label") == "DRIN"); bereit = st.count("behalten"); fehlt = st.count("fehlt")
         kopf = f"Sammlungstisch · {drin}/{len(st)} abgegeben · {bereit} liegen bereit · {fehlt} fehlen"

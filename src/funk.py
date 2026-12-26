@@ -8,7 +8,7 @@
   Weder der Betreiber des Dienstes noch jemand, der den Kanal findet, kann etwas lesen oder einschleusen.
 - Der Dienst hebt Nachrichten 12 Stunden auf; wer spaeter kommt, bekommt sie nachgeliefert.
 """
-import base64, collections, hashlib, hmac, json, os, re, secrets, threading, time, urllib.error, urllib.request, zlib
+import base64, collections, hashlib, hmac, http.client, json, os, re, secrets, threading, time, urllib.error, urllib.parse, urllib.request, zlib
 import netz
 
 API = "https://ntfy.sh"
@@ -234,9 +234,37 @@ class Leitung:
     def fehler(self): return self.pub.fehler
 
 
+class Offen:
+    """Eine offen gehaltene Verbindung zum eigenen Server: Der Aufbau dauert dort bis zu 3 s, danach geht jede Nachricht in ~0,1 s."""
+    RUHE = 80            # laenger unbenutzt -> lieber neu verbinden als auf eine tote Leitung warten
+
+    def __init__(self): self.c = None; self.zuletzt = 0.0; self._sperre = threading.Lock()
+
+    def zu(self):
+        c, self.c = self.c, None
+        if c is not None: _still(c.close)
+
+    def senden(self, topic, text, timeout=12):
+        """-> Uhrzeit des Servers"""
+        with self._sperre:
+            if self.c is not None and time.time() - self.zuletzt > self.RUHE: self.zu()
+            for versuch in (0, 1):
+                neu = self.c is None
+                try:
+                    if neu:
+                        u = urllib.parse.urlsplit(EIGEN); self.c = http.client.HTTPSConnection(u.hostname, u.port, timeout=timeout, context=netz.kontext()) if u.scheme == "https" else http.client.HTTPConnection(u.hostname, u.port, timeout=timeout)
+                    elif self.c.sock is not None: self.c.sock.settimeout(min(timeout, 5))
+                    self.c.request("POST", f"/{topic}", text.encode(), {"User-Agent": "RobRun-Overlay/2"}); r = self.c.getresponse(); b = r.read(20_000)
+                    if r.status != 200: self.zu(); raise Fehler(urllib.error.HTTPError(EIGEN, r.status, r.reason, None, None))
+                    self.zuletzt = time.time(); return int(json.loads(b).get("time") or time.time())
+                except (OSError, http.client.HTTPException) as e:
+                    self.zu()
+                    if neu or versuch: raise e if isinstance(e, OSError) else OSError(str(e))          # doppelt Angekommenes erkennt der Empfaenger
+
+
 class Verteiler(Sender):
     """Waehlt den Weg zum Senden. Das Tageskontingent zaehlt nur fuer ntfy.sh."""
-    def __init__(self, zustand=None): super().__init__(zustand); self.leitung = None; self.auch_pub = lambda: False; self._eigen_zuletzt = self._eigen_aus = 0.0; self.eigen_zahl = 0
+    def __init__(self, zustand=None): super().__init__(zustand); self.leitung = None; self.auch_pub = lambda: False; self._eigen_zuletzt = self._eigen_aus = 0.0; self.eigen_zahl = 0; self.offen = Offen()
 
     def eigen_ok(self): return bool(self.leitung and self.leitung.eigen_da and time.time() > self._eigen_aus)
 
@@ -255,8 +283,7 @@ class Verteiler(Sender):
         if self.eigen_ok():
             self._eigen_zuletzt = time.time()
             try:
-                with _anfrage(f"{EIGEN}/{topic}", text.encode(), timeout) as r: zeit = int(json.loads(r.read(20_000)).get("time") or time.time())
-                self.eigen_zahl += 1
+                zeit = self.offen.senden(topic, text, timeout); self.eigen_zahl += 1
             except (OSError, ValueError, Fehler): self._eigen_aus = time.time() + 60          # erst einmal nur ntfy.sh
             if zeit is not None and (not self.auch_pub() or time.time() < self.gesperrt): return zeit
         try: z = super().senden(topic, text, timeout)
