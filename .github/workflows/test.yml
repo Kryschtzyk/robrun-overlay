@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Eigener Server aus dem Internet
-        run: python3 werkzeug/test_server.py ${{ github.ref_name == 'test' && '28 log' || '5' }}
+        run: python3 werkzeug/test_server.py 3
   server:
     runs-on: ubuntu-latest
     timeout-minutes: 8
