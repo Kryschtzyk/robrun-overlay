@@ -12,7 +12,7 @@ import base64, collections, hashlib, hmac, json, os, re, secrets, threading, tim
 import netz
 
 API = "https://ntfy.sh"
-EIGEN = ""              # eigener Server (server/), z. B. "https://name.ts.net:8443"; leer = nur ntfy.sh
+EIGEN = "https://robrun-overlay.tail2ca618.ts.net"              # eigener Server (server/); leer = nur ntfy.sh
 MAX_BYTES = 4000        # Grenze des Dienstes: 4096
 KOPF = "RR2:"
 

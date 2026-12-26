@@ -6,6 +6,13 @@ on:
 permissions:
   contents: read
 jobs:
+  erreichbar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Eigener Server aus dem Internet
+        run: python3 werkzeug/test_server.py ${{ github.ref_name == 'test' && '28 log' || '5' }}
   server:
     runs-on: ubuntu-latest
     timeout-minutes: 8
