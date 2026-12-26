@@ -36,9 +36,18 @@ jobs:
         env:
           PYTHONUTF8: "1"
         run: |
-          foreach ($s in 'Root','AuthRoot','CA') { Get-ChildItem "Cert:\LocalMachine\$s" | Where-Object { $_.Subject -match 'ISRG' } | ForEach-Object { "entfernt: $($_.Subject)"; Remove-Item $_.PSPath -Force } }
-          & "$env:LOCALAPPDATA\$env:ORDNER\python\python.exe" -E -s werkzeug\test_team.py
-          if ($LASTEXITCODE -ne 0) { throw 'Team-Test' }
+          $weg = @()
+          foreach ($s in 'Root','AuthRoot') {
+            $l = New-Object Security.Cryptography.X509Certificates.X509Store($s, 'LocalMachine'); $l.Open('ReadWrite')
+            foreach ($c in @($l.Certificates | Where-Object { $_.Subject -match 'ISRG' })) { "entfernt: $s $($c.Subject)"; $weg += ,@($s, $c); $l.Remove($c) }
+            $l.Close()
+          }
+          try { & "$env:LOCALAPPDATA\$env:ORDNER\python\python.exe" -E -s werkzeug\test_team.py; $e = $LASTEXITCODE }
+          finally {      # der Pruefrechner braucht sie selbst
+            foreach ($w in $weg) { $l = New-Object Security.Cryptography.X509Certificates.X509Store($w[0], 'LocalMachine'); $l.Open('ReadWrite'); $l.Add($w[1]); $l.Close(); "zurueck: $($w[1].Subject)" }
+          }
+          if ($e -ne 0) { throw 'Team-Test' }
+          if ($weg.Count -eq 0) { throw 'keine Zertifikate gefunden' }
       - name: Zweimal starten und nachsehen
         shell: powershell
         run: |
