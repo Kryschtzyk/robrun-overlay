@@ -491,6 +491,8 @@ class Clan:
 
     def zustand(self): return {"leute": self.leute, "raus": self._raus, "zeit": self._zeit}
 
+    def erneut(self): self._zeit = min(self._zeit, time.time() - 1795)          # in ein paar Sekunden noch einmal schicken
+
     def faellig(self, jetzt):
         u = {k: min(n, 10) for k, (n, _, art) in self.E.kann_weg().items() if art == "zu"}
         st = {"b": bedarf_offen(self.E), "u": dict(sorted(u.items(), key=lambda e: -self.E.values.get(e[0], 0))[:60])}

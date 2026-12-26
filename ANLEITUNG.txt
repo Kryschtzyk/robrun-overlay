@@ -43,6 +43,7 @@ ZUSAMMEN SPIELEN (F11 -> Team & Clan)
        darunter, woran es liegt und was hilft.
  CLAN  beliebig viele. Zeigt nur, wer was braucht und wer was übrig hat.
 
+ F10 -> Namen anklicken   alle Lager dieser Person nebeneinander
  F10 -> Lager anklicken   wo genau was liegt
  F10 -> Team-Verlauf      wer hat was genommen oder hineingelegt
  F10 -> Clan-Tausch       wem du etwas geben, wen du fragen kannst

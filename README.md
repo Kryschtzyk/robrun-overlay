@@ -59,6 +59,7 @@ Ein vollständiger Code wird sofort gespeichert und getestet. Geht etwas nicht, 
 
 - Alle sehen dieselben Lager und Autos. Räumt einer um oder nimmt etwas heraus, ist es nach wenigen Sekunden bei allen aktuell, auch ohne das Lager zu öffnen.
 - Öffnest du ein Lager, steht in der Übersicht, was sich seit deinem letzten Besuch geändert hat und durch wen.
+- **F10 → Namen anklicken** zeigt alle Lager dieser Person nebeneinander.
 - **F10 → Lager anklicken** zeigt den Lagerplan: wo genau was liegt. **F10 → Team-Verlauf** zeigt, wer was genommen oder hineingelegt hat.
 - Sammeltisch, Grow-Timer und die Taschen zählen gemeinsam: Hat ein Mitspieler ein fehlendes Teil schon eingesteckt, musst du es nicht auch noch suchen.
 - Lager haben bei allen dieselbe Nummer, „liegt in Lager 3“ stimmt also für jeden.
@@ -68,13 +69,13 @@ Ein vollständiger Code wird sofort gespeichert und getestet. Geht etwas nicht, 
 - Geteilt wird nur, was jemand für Sammlungen braucht und was er übrig hat. Niemand sieht, was in deinen Lagern liegt oder wo sie stehen.
 - **F10 → Clan-Tausch** zeigt, wem du etwas geben kannst und wen du nach fehlenden Teilen fragen kannst.
 
-Den Team-Code nur Leuten geben, die auch an deine Lager dürfen. Die Daten laufen verschlüsselt über ntfy.sh (kostenlos, ohne Konto).
+Den Team-Code nur Leuten geben, die auch an deine Lager dürfen. Die Daten laufen verschlüsselt über den Server des Overlays, ersatzweise über ntfy.sh. Beide können sie nicht lesen.
 
 ## Gut zu wissen
 
 - Das Overlay liest nur den Bildschirm. Es greift nicht ins Spiel ein, liest keinen Spielspeicher und drückt keine Tasten.
 - Es ist ein Fan-Projekt ohne Verbindung zu den Machern des Spiels. Ob solche Hilfen erlaubt sind, entscheiden sie. Benutzung auf eigene Verantwortung.
-- Lager, Einstellungen und Bilder bleiben auf deinem PC. Ins Internet geht es nur für Updates, Item-Daten von MetaForge und, wenn du es selbst einschaltest, für Team und Clan (ntfy.sh, verschlüsselt) und Telegram.
+- Lager, Einstellungen und Bilder bleiben auf deinem PC. Ins Internet geht es nur für Updates, Item-Daten von MetaForge und, wenn du es selbst einschaltest, für Team und Clan (verschlüsselt) und Telegram. Logs werden nur verschickt, wenn du in **F11** auf „Log senden“ klickst; Codes und Tokens sind dann entfernt.
 - Item-Daten und -Bilder: [MetaForge](https://metaforge.app/rob-run). Rechte am Spiel und seinen Grafiken liegen bei den jeweiligen Inhabern.
 
 ## Entfernen

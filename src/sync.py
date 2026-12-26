@@ -17,7 +17,7 @@ class Sync(threading.Thread):
         super().__init__(daemon=True); self.engine, self.lock, self.log = engine, lock, log
         self.wake = threading.Event(); self.status = "aus"; self.clan_status = "aus"; self.ok_zeit = None; self.an = True
         z = self._laden(); self.wer = z.get("wer") or secrets.token_hex(4); self._z = z
-        self.sender = funk.Sender(z.get("funk")); self.versatz = float(z.get("versatz") or 0); self.seit = z.get("seit")
+        self.sender = funk.Verteiler(z.get("funk")); self.sender.auch_pub = self._auch_pub; self._beide = False; self._weg = {}; self._eigen_war = None; self.versatz = float(z.get("versatz") or 0); self.seit = z.get("seit") if isinstance(z.get("seit"), dict) else {"n": z["seit"]} if z.get("seit") else {}
         self.team = self.clan = self.k_team = self.k_clan = self.empfang = None; self.alt = {}; self._alt_gehoert = self._alt_zeit = 0.0
         self.eingang = collections.deque(); self._codes = None; self._gesichert = 0.0; self._fehler = None; self._verb = 0; self._getrennt = 0.0; self._muell = False
         engine.storage.uhr = lambda: time.time() + self.versatz
@@ -27,7 +27,7 @@ class Sync(threading.Thread):
         except Exception: return {}
 
     def sichern(self):
-        z = {"wer": self.wer, "funk": self.sender.zustand(), "versatz": round(self.versatz, 1), "seit": self.seit}
+        z = {"wer": self.wer, "funk": self.sender.zustand(), "versatz": round(self.versatz, 1), "seit": self.empfang.seit() if self.empfang else self.seit}
         with self.lock:
             z["team"] = dict(self.team.zustand(), code=self.k_team.code) if self.team else self._z.get("team")
             z["clan"] = dict(self.clan.zustand(), code=self.k_clan.code) if self.clan else self._z.get("clan"); t = json.dumps(z, ensure_ascii=False)
@@ -50,12 +50,12 @@ class Sync(threading.Thread):
         if (t, c) == self._codes: return
         if self._codes is not None: self.sichern()
         self._codes = (t, c); E = self.engine
-        if self.empfang: self.empfang.stop(); self.empfang = None
-        self.eingang.clear()
+        if self.empfang: self.seit = self.empfang.seit(); self.empfang.stop(); self.empfang = None
+        self.eingang.clear(); self._weg = {}; self._eigen_war = None; self.sender.leitung = None
         with self.lock:
             hole = lambda art, code: (self._z.get(art) or {}) if (self._z.get(art) or {}).get("code") == code else {}
             zt, zc = hole("team", t), hole("clan", c)
-            if (t and not zt) or (c and not zc): self.seit = None                       # neuer Code: alles holen, was noch da ist
+            if (t and not zt) or (c and not zc): self.seit = {}                         # neuer Code: alles holen, was noch da ist
             self.k_team = funk.Kanal(t, "team") if t else None; self.k_clan = funk.Kanal(c, "clan") if c else None
             self.team = Team(E, self.wer, self.log, zt) if t else None; self.clan = Clan(E, self.wer, self.log, zc) if c else None
             if t: self.team.sparsam = self.sender.sparsam
@@ -65,7 +65,7 @@ class Sync(threading.Thread):
             E.friends = {}; self.alt = {}; E.state_nr += 1
         topics = [k.topic for k in (self.k_team, self.k_clan) if k] + ([sync_alt.topic(t)] if t else [])
         if topics:
-            self.empfang = funk.Empfang(topics, self.seit, self._rein, self.log); self._verb = 0; self.empfang.start()
+            self.empfang = self.sender.leitung = funk.Leitung(topics, self.seit, self._rein, self.log); self._verb = 0; self.empfang.start()
         if cfg.get("sync_aktiv") and cfg.get("sync_code") and not t: self.status = "Code ungültig – bitte neu erstellen oder vollständig einfügen"
         elif not t: self.status = "aus"
         if cfg.get("clan_aktiv") and cfg.get("clan_code") and not c: self.clan_status = "Code ungültig – bitte vollständig einfügen"
@@ -77,7 +77,7 @@ class Sync(threading.Thread):
     def _verarbeiten(self):
         n = 0
         while self.eingang and n < 60:
-            topic, text, zeit = self.eingang.popleft(); n += 1; self.seit = max(self.seit or 0, zeit)
+            topic, text, zeit = self.eingang.popleft(); n += 1
             k = self.k_team if self.k_team and topic == self.k_team.topic else self.k_clan if self.k_clan and topic == self.k_clan.topic else None
             if k is None:
                 e = sync_alt.auspacken(text) if self.k_team and topic == sync_alt.topic(self.k_team.code) else None
@@ -87,21 +87,31 @@ class Sync(threading.Thread):
             if not d or not isinstance(d.get("z"), list) or not isinstance(d.get("w"), str): self._muell = True; continue
             wer = d["w"][:16]
             if wer == self.wer: continue
+            if zeit >= self._weg.get(wer, (0,))[0]: self._weg[wer] = (zeit, bool(d.get("e")), any(isinstance(t, dict) and "B" in t for t in d["z"]))
             ziel = self.team if k is self.k_team else self.clan
             with self.lock: ziel.empfangen(wer, d.get("n"), d["z"][:80], zeit)
         return n
 
     # ---------- Senden ----------
+    def _auch_pub(self):
+        """Ist gerade jemand da, der den eigenen Server nicht erreicht oder eine alte Version hat? Dann zusaetzlich ueber ntfy.sh."""
+        t = self.engine.storage.uhr(); return any(not eigen and not weg and t - z < 3600 for z, eigen, weg in list(self._weg.values()))
+
+    def _huelle(self, name, teile):
+        d = {"v": 2, "w": self.wer, "n": name, "z": teile}
+        if self.empfang and self.empfang.eigen_da: d["e"] = 1
+        return d
+
     def _senden(self, k, ziel, name, jetzt):
         """Faelliges eines Kanals in moeglichst wenige Nachrichten packen. -> True, wenn noch mehr wartet"""
         with self.lock: teile = ziel.faellig(jetzt)
         if not teile or not self.sender.bereit(): return bool(teile)
         rein, fertig, text = [], [], None
         for i, (_, t, f) in enumerate(teile):
-            p = k.packen({"v": 2, "w": self.wer, "n": name, "z": rein + [t]})
+            p = k.packen(self._huelle(name, rein + [t]))
             if len(p) > funk.MAX_BYTES:
                 if rein: continue                       # passt nicht mehr dazu -> naechste Nachricht
-                t = self._kuerzen(t); p = k.packen({"v": 2, "w": self.wer, "n": name, "z": [t]})
+                t = self._kuerzen(t); p = k.packen(self._huelle(name, [t]))
                 if len(p) > funk.MAX_BYTES: self.log("Team: Eintrag zu groß, übersprungen"); f(); continue
             rein.append(t); fertig.append(f); text = p
         if not text: return False
@@ -127,9 +137,9 @@ class Sync(threading.Thread):
 
     def _alt_senden(self, cfg, name, jetzt):
         """Spielt jemand im Team noch mit der alten Version, bekommt er deinen Stand im alten Format (hoechstens alle 10 min)."""
-        if not self.alt or jetzt - self._alt_gehoert > 6 * 3600 or time.time() - self._alt_zeit < 600 or not self.sender.bereit(): return
+        if not self.alt or jetzt - self._alt_gehoert > 6 * 3600 or time.time() - self._alt_zeit < 600 or time.time() < self.sender.gesperrt or time.time() - self.sender.zuletzt < 4: return
         with self.lock: e = sync_alt.eintrag(self.engine)
-        self.sender.senden(sync_alt.topic(self.k_team.code), sync_alt.packen(dict(e, name=name, wer=self.wer))); self._alt_zeit = time.time()
+        self.sender.pub_senden(sync_alt.topic(self.k_team.code), sync_alt.packen(dict(e, name=name, wer=self.wer))); self._alt_zeit = time.time()
 
     def takt(self, cfg):
         """Ein Durchgang. -> Sekunden bis zum naechsten"""
@@ -141,6 +151,14 @@ class Sync(threading.Thread):
             if self.team and (self._verb == 0 or time.time() - self._getrennt > 900): self.team._hallo = True
             self._verb = v
             if self._fehler: self.log("Sync wieder verbunden"); self._fehler = None
+        da = self.empfang.eigen_da
+        if da != self._eigen_war and self.empfang.verbunden:         # Weg gewechselt: allen sagen, wie ich erreichbar bin, und Verpasstes nachholen
+            if self._eigen_war is not None and self.team and (not da or self._eigen_war is False): self.team._hallo = True
+            if self._eigen_war is not None and self.clan: self.clan.erneut()
+            self._eigen_war = da
+        beide = self._auch_pub()
+        if beide and not self._beide and self.clan: self.clan.erneut()          # jemand ohne eigenen Server ist dazugekommen
+        self._beide = beide
         if not self.empfang.verbunden: self._getrennt = self._getrennt or time.time()
         else: self._getrennt = 0.0
         try:
@@ -204,7 +222,7 @@ class Sync(threading.Thread):
         """Beim Beenden: letzten Stand schicken, abmelden, sichern (hoechstens ~3 s)."""
         self.an = False
         try:
-            if self.empfang and self.empfang.verbunden and time.time() > self.sender.gesperrt:
+            if self.empfang and self.empfang.verbunden and (self.sender.eigen_ok() or time.time() > self.sender.gesperrt):
                 name = (appsettings.load().get("sync_name") or standard_name()).strip()[:24]; jetzt = self.engine.storage.uhr()
                 for k, z in ((self.k_team, self.team), (self.k_clan, self.clan)):
                     if not z: continue
@@ -214,8 +232,8 @@ class Sync(threading.Thread):
                             z.takt(jetzt)
                             for g in list(z._seit): z._seit[g] = (z._seit[g][0], 0, 0)
                             for s, t, f in z.faellig(jetzt):
-                                if s[0] in "LX" and len(k.packen({"v": 2, "w": self.wer, "n": name, "z": teile + [t, {"B": 1}]})) <= funk.MAX_BYTES: teile.append(t); fertig.append(f)
-                    self.sender.senden(k.topic, k.packen({"v": 2, "w": self.wer, "n": name, "z": teile + [{"B": 1}]}), timeout=2)
+                                if s[0] in "LX" and len(k.packen(self._huelle(name, teile + [t, {"B": 1}]))) <= funk.MAX_BYTES: teile.append(t); fertig.append(f)
+                    self.sender.senden(k.topic, k.packen(self._huelle(name, teile + [{"B": 1}])), timeout=2)
                     for f in fertig: f()
         except Exception: pass
         if self.team or self.clan: self.sichern()

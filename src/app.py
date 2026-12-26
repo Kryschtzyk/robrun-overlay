@@ -187,7 +187,7 @@ class Worker(QThread):
         return False
 
     def _run(self, keys_started=False):
-        self.cap = cap = Capture(getattr(self, "monitor_wahl", None) or self.cfg.get("monitor", 0)); eng = self.engine
+        self.cap = cap = Capture(getattr(self, "monitor_wahl", None) or self.cfg.get("monitor", 0)); eng = self.engine; eng.cap = cap
         self.status.emit(f"Monitor {cap.monitor} {cap.rect} – {cap.info}")
         log(f"START Monitor {cap.monitor} Rechteck={cap.rect} Aufnahme: {cap.info} Tasten={cfg_keys(self.cfg)}")
         if getattr(eng.storage, "merged", None): log(f"Doppelte Behälter zusammengeführt: {eng.storage.merged}"); eng.dirty = True
@@ -1125,6 +1125,13 @@ def main():
             except Exception as e: log(f"Hilfe-Datei fehlgeschlagen: {e}"); worker.hinweis.emit(f"Hilfe-Datei fehlgeschlagen: {e}")
         QTimer.singleShot(8000, lambda: threading.Thread(target=machen, daemon=True).start())
     a_hilfe.triggered.connect(hilfe)
+    a_log = QAction("Log senden …")
+    def log_senden():
+        from log_ui import LogFenster
+        windows.setdefault("log", None)
+        if windows["log"] is None: windows["log"] = LogFenster(engine)
+        windows["log"].oeffnen(); _focus(windows["log"])
+    a_log.triggered.connect(log_senden)
     a_test = QAction("Overlay testen (5 s)"); a_test.triggered.connect(lambda: (log("Overlay-Test"), overlay.test()))
     test = " TEST" if updater.kanal() == "test" else ""; a_upd = QAction(f"Nach Updates suchen  (Version {updates.version}{test})")
     def update_klick():
@@ -1145,7 +1152,7 @@ def main():
         log("Beendet"); worker.running = False; worker.wait(2000); tray.hide()
         t = threading.Thread(target=sync.tschuess, daemon=True); t.start(); t.join(4); app.quit()       # letzten Stand noch an das Team geben
     a_quit.triggered.connect(quit_app)
-    for a in (a_dash, a_set, a_grow, a_test, a_hilfe, a_scan, a_icons, a_ordner, a_upd, a_pause): menu.addAction(a)
+    for a in (a_dash, a_set, a_grow, a_test, a_log, a_hilfe, a_scan, a_icons, a_ordner, a_upd, a_pause): menu.addAction(a)
     menu.addSeparator(); menu.addAction(a_quit)
     tray.setContextMenu(menu); tray.activated.connect(lambda r: open_settings() if r == QSystemTrayIcon.DoubleClick else None)
     tray.show()

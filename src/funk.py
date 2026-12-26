@@ -1,14 +1,18 @@
-"""Uebertragung zwischen Mitspielern ueber ntfy.sh (kostenlos, ohne Konto).
+"""Uebertragung zwischen Mitspielern: ueber den eigenen Server (ohne Tageslimit) und ntfy.sh (kostenlos, ohne Konto) als Ersatz.
+
+- Jeder hoert auf beiden Wegen. Geschickt wird ueber den eigenen Server; ueber ntfy.sh nur, wenn er nicht erreichbar ist oder
+  jemand online ist, der ihn nicht erreicht (oder noch eine alte Version hat). So geht nichts verloren, wenn der Server aus ist.
 
 - Empfang: EINE offene Verbindung fuer alle Kanaele – Nachrichten kommen sofort, ohne staendiges Nachfragen.
 - Alles ist mit dem Code verschluesselt und gegen Faelschung gesichert. Der Kanalname wird aus dem Code berechnet, verraet ihn aber nicht:
   Weder der Betreiber des Dienstes noch jemand, der den Kanal findet, kann etwas lesen oder einschleusen.
 - Der Dienst hebt Nachrichten 12 Stunden auf; wer spaeter kommt, bekommt sie nachgeliefert.
 """
-import base64, hashlib, hmac, json, os, re, secrets, threading, time, urllib.error, urllib.request, zlib
+import base64, collections, hashlib, hmac, json, os, re, secrets, threading, time, urllib.error, urllib.request, zlib
 import netz
 
 API = "https://ntfy.sh"
+EIGEN = ""              # eigener Server (server/), z. B. "https://name.ts.net:8443"; leer = nur ntfy.sh
 MAX_BYTES = 4000        # Grenze des Dienstes: 4096
 KOPF = "RR2:"
 
@@ -61,22 +65,37 @@ class Voll(Fehler):
     """Der Dienst nimmt gerade nichts mehr an (Tagesgrenze oder zu schnell)."""
 
 
-def _anfrage(url, data=None, timeout=12):
-    r = urllib.request.Request(url, data=data, method="POST" if data is not None else "GET", headers={"User-Agent": "RobRun-Overlay/2", "Firebase": "no"})
+def _anfrage(url, data=None, timeout=12, kopf=None):
+    r = urllib.request.Request(url, data=data, method="POST" if data is not None else "GET", headers={"User-Agent": "RobRun-Overlay/2", "Firebase": "no", **(kopf or {})})
     try: return urllib.request.urlopen(r, timeout=timeout)
     except urllib.error.HTTPError as e: raise (Voll if e.code == 429 else Fehler)(e) from None
     except OSError as e: raise Fehler(e) from None
 
 
-def holen(topics, seit="12h", timeout=12):
-    """Alles Vorhandene auf einmal abholen. -> [(topic, text, zeit)]"""
+def holen(topics, seit="12h", timeout=12, api=None):
+    """Alles Vorhandene auf einmal abholen. -> [(topic, text, zeit, id)]"""
+    if api and api != API: topics = eigene(topics)
     aus = []
-    with _anfrage(f"{API}/{','.join(topics)}/json?poll=1&since={seit}", timeout=timeout) as r:
+    with _anfrage(f"{api or API}/{','.join(topics)}/json?poll=1&since={seit}", timeout=timeout) as r:
         for z in r.read(6_000_000).splitlines():
             try: m = json.loads(z)
             except ValueError: continue
             if m.get("event") == "message": aus.append((m.get("topic") or "", m.get("message") or "", int(m.get("time") or 0), m.get("id")))
     return aus
+
+
+def holen_beide(topics, seit="12h"):
+    """Fuer den Verbindungstest. -> (Nachrichten, eigener Server erreichbar?, Fehler von ntfy.sh oder None)"""
+    aus, eigen, fehler = [], None, None
+    if EIGEN:
+        try: aus += holen(topics, seit, 8, EIGEN); eigen = True
+        except (OSError, Fehler): eigen = False
+    try: aus += holen(topics, seit)
+    except (OSError, Fehler) as e: fehler = e
+    return aus, eigen, fehler
+
+
+def eigene(topics): return [t for t in topics if t.startswith("rr")]          # das alte Format laeuft nur ueber ntfy.sh
 
 
 class Empfang(threading.Thread):
@@ -85,8 +104,8 @@ class Empfang(threading.Thread):
     ANLAUF = 15         # so lange darf die erste Antwort dauern (sie kommt sonst sofort)
     ABHOLEN = 10        # Ersatzweg: Manche Virenscanner halten offene Verbindungen zurueck -> alle 10 s abholen
 
-    def __init__(self, topics, seit, eingang, log=print):
-        super().__init__(daemon=True); self.topics, self.seit, self.eingang, self.log = list(topics), seit, eingang, log
+    def __init__(self, topics, seit, eingang, log=print, api=None):
+        super().__init__(daemon=True); self.api = api or API; self.topics, self.seit, self.eingang, self.log = list(topics), seit, eingang, log
         self.an = True; self.verbunden = False; self.fehler = None; self._r = None; self._ids = {}; self.neu_verbunden = 0; self.ersatz = False; self._weiter = threading.Event()
 
     def wecken(self):
@@ -102,7 +121,7 @@ class Empfang(threading.Thread):
         while self.an:
             t0 = time.time()
             try:
-                with _anfrage(f"{API}/{','.join(self.topics)}/json?since={self._ab()}", timeout=self.ANLAUF) as r:
+                with _anfrage(f"{self.api}/{','.join(self.topics)}/json?since={self._ab()}", timeout=self.ANLAUF) as r:
                     self._r = r; z = r.readline(400_000)
                     if not z: raise TimeoutError("offene Verbindung liefert nichts")
                     try: r.fp.raw._sock.settimeout(self.RUHE)
@@ -129,7 +148,7 @@ class Empfang(threading.Thread):
         """Ersatzweg fuer 10 Minuten, danach wieder die offene Verbindung probieren. -> True, wenn er funktioniert hat"""
         ende = time.time() + 600; ging = False
         while self.an and time.time() < ende:
-            try: neu = holen(self.topics, self._ab())
+            try: neu = holen(self.topics, self._ab(), api=self.api)
             except Exception: return ging
             if not ging: ging = self.verbunden = self.ersatz = True; self.fehler = None; self.neu_verbunden += 1; self.log("Team-Verbindung: offene Leitung geht hier nicht, hole Nachrichten alle 10 s ab")
             for t, text, zeit, i in neu: self._nachricht(i, t, text, zeit)
@@ -180,3 +199,68 @@ class Sender:
             with _anfrage(f"{API}/{topic}", text.encode(), timeout) as r: a = json.loads(r.read(20_000) or b"{}")
         except Voll: self.gesperrt = time.time() + 300; raise
         self.zahl += 1; return int(a.get("time") or time.time())
+
+
+class Leitung:
+    """Beide Wege zusammen. Nach aussen wie ein Empfang: verbunden, fehler, neu_verbunden, ersatz."""
+    def __init__(self, topics, seit, eingang, log=print):
+        seit = seit if isinstance(seit, dict) else {}; self._rein, self._gesehen, self._sperre = eingang, collections.OrderedDict(), threading.Lock()
+        self.pub = Empfang(topics, seit.get("n"), self._weiter, log)
+        self.eigen = Empfang(eigene(topics), seit.get("e"), self._weiter, lambda m: log(m.replace("Team-Verbindung", "Eigener Server")), EIGEN) if EIGEN else None
+        self.wege = [e for e in (self.eigen, self.pub) if e]
+
+    def _weiter(self, topic, text, zeit):
+        """Kommt dieselbe Nachricht ueber beide Wege, zaehlt sie einmal."""
+        k = hashlib.sha1(text.encode()).digest()[:10]
+        with self._sperre:
+            if k in self._gesehen: return
+            self._gesehen[k] = 1
+            if len(self._gesehen) > 4000: self._gesehen.popitem(last=False)
+        self._rein(topic, text, zeit)
+
+    def start(self): [e.start() for e in self.wege]
+    def stop(self): [e.stop() for e in self.wege]
+    def wecken(self): [e.wecken() for e in self.wege]
+    def seit(self): return {k: e.seit for k, e in (("n", self.pub), ("e", self.eigen)) if e and e.seit}
+    @property
+    def verbunden(self): return any(e.verbunden for e in self.wege)
+    @property
+    def eigen_da(self): return bool(self.eigen and self.eigen.verbunden)
+    @property
+    def ersatz(self): return any(e.ersatz for e in self.wege)
+    @property
+    def neu_verbunden(self): return sum(e.neu_verbunden for e in self.wege)
+    @property
+    def fehler(self): return self.pub.fehler
+
+
+class Verteiler(Sender):
+    """Waehlt den Weg zum Senden. Das Tageskontingent zaehlt nur fuer ntfy.sh."""
+    def __init__(self, zustand=None): super().__init__(zustand); self.leitung = None; self.auch_pub = lambda: False; self._eigen_zuletzt = self._eigen_aus = 0.0; self.eigen_zahl = 0
+
+    def eigen_ok(self): return bool(self.leitung and self.leitung.eigen_da and time.time() > self._eigen_aus)
+
+    def nur_eigen(self): return self.eigen_ok() and not self.auch_pub()
+    def abstand(self): return 1.5 if self.nur_eigen() else super().abstand()
+    def sparsam(self): return 1 if self.nur_eigen() else super().sparsam()
+
+    def bereit(self):
+        if self.eigen_ok() and (time.time() < self.gesperrt or not self.auch_pub()): return time.time() - self._eigen_zuletzt >= 1.5
+        return super().bereit()
+
+    def pub_senden(self, topic, text, timeout=12): return super().senden(topic, text, timeout)
+
+    def senden(self, topic, text, timeout=12):
+        zeit = None
+        if self.eigen_ok():
+            self._eigen_zuletzt = time.time()
+            try:
+                with _anfrage(f"{EIGEN}/{topic}", text.encode(), timeout) as r: zeit = int(json.loads(r.read(20_000)).get("time") or time.time())
+                self.eigen_zahl += 1
+            except (OSError, ValueError, Fehler): self._eigen_aus = time.time() + 60          # erst einmal nur ntfy.sh
+            if zeit is not None and (not self.auch_pub() or time.time() < self.gesperrt): return zeit
+        try: z = super().senden(topic, text, timeout)
+        except (OSError, Fehler):
+            if zeit is None: raise
+            return zeit                                        # der eigene Server hat sie, der Rest gleicht sich spaeter ab
+        return zeit or z

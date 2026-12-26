@@ -50,18 +50,23 @@ class Pruefung(threading.Thread):
         if f: return self._schluss(*f)
         code = funk.code_aus(self.eingabe); self._z("ok", "Code ist vollständig und gespeichert"); s = self.sync; andere = "clan" if self.art == "team" else "team"
         self._z("laeuft", "Verbindung zum Übertragungsdienst …"); k, k2 = funk.Kanal(code, self.art), funk.Kanal(code, andere); alt = sync_alt.topic(code); topics = [k.topic, k2.topic, alt]
-        try: alles = funk.holen(topics)
-        except (OSError, funk.Fehler) as e:
+        alles, eigen, e = funk.holen_beide(topics)
+        if e is not None and not eigen:
             g = netz.grund(e); self._z("laeuft", "Geht nicht – ich suche den Grund …"); g = netz.genauer(g); return self._schluss(g.kurz, g.hilfe, g.technik)
-        self._z("ok", "Übertragungsdienst ist erreichbar"); self._z("laeuft", "Testnachricht hin und zurück …")
-        if time.time() < s.sender.gesperrt: return self._voll()
-        try: zeit = s.sender.senden(k.topic, k.packen({"v": 2, "w": s.wer, "n": self.name, "z": []}))
+        self._z("ok", "Unser Server ist erreichbar" if eigen else "Übertragungsdienst ist erreichbar")
+        if eigen is False: self._z("hinweis", "Unser eigener Server antwortet gerade nicht, es läuft über den Ersatzdienst ntfy.sh")
+        self._z("laeuft", "Testnachricht hin und zurück …")
+        if not eigen and time.time() < s.sender.gesperrt: return self._voll()
+        d = {"v": 2, "w": s.wer, "n": self.name, "z": []}
+        try:
+            if eigen:
+                with funk._anfrage(f"{funk.EIGEN}/{k.topic}", k.packen(dict(d, e=1)).encode()) as r: zeit = int(funk.json.loads(r.read(20_000))["time"])
+            else: zeit = s.sender.pub_senden(k.topic, k.packen(d))
         except (OSError, funk.Fehler) as e: g = netz.grund(e); return self._voll() if g.art == "voll" else self._schluss("Empfangen geht, Senden nicht: " + g.kurz, g.hilfe, g.technik)
         da = False
         for _ in range(6):
             time.sleep(1)
-            try: neu = funk.holen(topics, max(0, zeit - 5))
-            except (OSError, funk.Fehler): continue
+            neu = funk.holen_beide(topics, max(0, zeit - 5))[0]
             if any(t == k.topic and (k.auspacken(x) or {}).get("w") == s.wer for t, x, _, _ in neu): da = True; alles += neu; break
         if not da: return self._schluss("Die Testnachricht kam nicht zurück", "Der Dienst hat gerade Probleme. In ein paar Minuten noch einmal testen.", "gesendet, nicht wieder gefunden")
         self._z("ok", "Senden und Empfangen klappt")

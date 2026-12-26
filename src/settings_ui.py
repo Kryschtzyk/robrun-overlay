@@ -54,7 +54,8 @@ class SettingsWindow(GameWindow):
         self.v_kopf, self.v_text, self.v_knopf = QLabel(), QLabel(), QPushButton()
         self.v_text.setObjectName("hint"); self.v_text.setWordWrap(True); self.v_knopf.setCursor(Qt.PointingHandCursor)
         self.v_kopf.setStyleSheet("font-weight: 700; margin: 8px 0 0 0; padding: 0;"); self.v_kopf.setIndent(0); self.v_text.setMinimumHeight(32); self.v_text.setAlignment(Qt.AlignTop); self.v_knopf.clicked.connect(self._version_klick)
-        for x in (self.v_kopf, self.v_text, self.v_knopf): self.tabs.add_footer(x)
+        self.l_knopf = QPushButton("Log senden"); self.l_knopf.setCursor(Qt.PointingHandCursor); self.l_knopf.setToolTip("Etwas funktioniert nicht? Protokoll an den Betreiber des Overlays schicken."); self.l_knopf.clicked.connect(self._log_senden)
+        for x in (self.v_kopf, self.v_text, self.v_knopf, self.l_knopf): self.tabs.add_footer(x)
         self.v_timer = QTimer(self); self.v_timer.timeout.connect(lambda: self.isVisible() and self._version()); self.v_timer.start(500); self._version()
         for t in (self.tree, self.itbl, self.ctbl, self.stbl, self.ltbl):
             t.setAlternatingRowColors(True); t.setShowGrid(False) if hasattr(t, "setShowGrid") else None
@@ -69,6 +70,11 @@ class SettingsWindow(GameWindow):
         self._v_alt = neu; kopf, text, farbe, knopf = neu
         self.v_kopf.setText(kopf); self.v_text.setText(text); self.v_text.setStyleSheet(f"color: {farbe};")
         self.v_knopf.setText(knopf or "suche …"); self.v_knopf.setEnabled(bool(knopf))
+
+    def _log_senden(self):
+        from log_ui import LogFenster
+        if getattr(self, "_log_f", None) is None: self._log_f = LogFenster(self.engine)
+        self._log_f.oeffnen()
 
     def _version_klick(self):
         f = getattr(self.engine, "update_klick", None)
@@ -554,7 +560,7 @@ class SettingsWindow(GameWindow):
         self.f_clanm = QCheckBox("Auch im Inventar anzeigen, was der Clan braucht (bei kleinen Clans praktisch, bei großen zu viel)"); v.addWidget(self.f_clanm)
         self.f_tree = QTreeWidget(); self.f_tree.setHeaderLabels(["Mitspieler / Sammlung", "Stand", "Lager zählen zusammen"]); self.f_tree.setColumnWidth(0, 330); self.f_tree.setColumnWidth(1, 210)
         self.f_tree.setMinimumHeight(170); v.addWidget(self.f_tree, 1)
-        d = QLabel("Die Verbindung läuft verschlüsselt über den kostenlosen Dienst ntfy.sh, ohne Konto. Wer den Code nicht hat, kann nichts lesen."); d.setObjectName("hint"); d.setWordWrap(True); v.addWidget(d)
+        d = QLabel(("Die Verbindung läuft verschlüsselt über den Server des Overlays, ersatzweise über ntfy.sh." if __import__("funk").EIGEN else "Die Verbindung läuft verschlüsselt über den kostenlosen Dienst ntfy.sh, ohne Konto.") + " Wer den Code nicht hat, kann nichts lesen."); d.setObjectName("hint"); d.setWordWrap(True); v.addWidget(d)
         self.f_timer = QTimer(self); self.f_timer.timeout.connect(self._friends_live); self.f_timer.start(2000)
         self._tests = {}; self.f_ptimer = QTimer(self); self.f_ptimer.timeout.connect(self._test_zeigen); self._auto = None
         return w

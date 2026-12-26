@@ -3,7 +3,7 @@ import time
 from PySide6.QtCore import Qt, QSize, QTimer, QRectF, QPointF
 from PySide6.QtGui import QColor, QBrush, QFont, QFontMetrics, QLinearGradient, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QComboBox, QCheckBox, QListView, QSplitter, QPushButton, QScrollArea, QStackedWidget)
+                               QComboBox, QCheckBox, QFrame, QListView, QSplitter, QPushButton, QScrollArea, QStackedWidget)
 import appsettings, marken
 from engine import vor
 from theme import GameWindow
@@ -72,6 +72,47 @@ class Plan(QWidget):
         self.setToolTip(t)
 
 
+class Klein(Plan):
+    """Lagerplan in klein fuer die Uebersicht einer Person: nur so viele Reihen, wie belegt sind."""
+    def __init__(self, groesse, klick): super().__init__(groesse); self.klick = klick; self.setCursor(Qt.PointingHandCursor)
+    def _mass(self): s = max(20, self.width() / (self.spalten + 0.1)); return s, max(2, (self.width() - s * self.spalten) / 2)
+    def zeigen(self, z, *a):
+        super().zeigen(z, *a); self.reihen = max([2] + [r + self.groesse(v[0])[1] for (r, c), v in self.z.items()]); self._hoehe()
+    def _hoehe(self): self.setFixedHeight(int(self._mass()[0] * self.reihen + 8))
+    def resizeEvent(self, e): self._hoehe()
+    def mousePressEvent(self, e): self.klick()
+
+
+class Regal(QScrollArea):
+    """Alle Lager einer Person nebeneinander, jedes als kleiner Lagerplan. Klick oeffnet es gross."""
+    BREITE = 300
+
+    def __init__(self):
+        super().__init__(); self.setWidgetResizable(True); self.karten = []; self.n = 0; self._leer()
+        self.setStyleSheet("QScrollArea { background: rgba(0,0,0,0.25); border: none; border-radius: 8px; } QScrollArea > QWidget > QWidget#regal { background: transparent; } QFrame#karte { background: rgba(255,255,255,0.045); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; }")
+
+    def _leer(self): w = QWidget(); w.setObjectName("regal"); self.setWidget(w); self.zeile = QHBoxLayout(w); self.zeile.setContentsMargins(8, 8, 8, 8); self.zeile.setSpacing(10)
+
+    def zeigen(self, karten):
+        """karten: [(titel, untertitel, reihen, bauen)] – bauen() liefert den fertigen Plan"""
+        self.karten = karten; pos = self.verticalScrollBar().value(); self._legen(); self.widget().adjustSize(); QTimer.singleShot(0, lambda: self.verticalScrollBar().setValue(pos))
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if self.karten and self._spalten() != self.n: self._legen()
+
+    def _spalten(self): return max(1, min(5, (self.viewport().width() - 16) // self.BREITE))
+
+    def _legen(self):
+        self._leer(); self.n = self._spalten(); sp = []
+        for _ in range(self.n): v = QVBoxLayout(); v.setSpacing(10); self.zeile.addLayout(v, 1); sp.append([0, v])
+        for titel, unter, reihen, bauen in self.karten:
+            f = QFrame(); f.setObjectName("karte"); l = QVBoxLayout(f); l.setContentsMargins(8, 7, 8, 8); l.setSpacing(3)
+            a = QLabel(titel); a.setStyleSheet("font-size: 15px; font-weight: 700;"); a.setTextFormat(Qt.RichText); b = QLabel(unter); b.setObjectName("hint"); b.setWordWrap(True); l.addWidget(a); l.addWidget(b); l.addWidget(bauen())
+            z = min(sp, key=lambda x: x[0]); z[0] += reihen + 2; z[1].addWidget(f)
+        for _, v in sp: v.addStretch(1)
+
+
 class Dashboard(GameWindow):
     def __init__(self, engine, lock):
         super().__init__("Bestand", opacity=1.0)
@@ -89,7 +130,7 @@ class Dashboard(GameWindow):
         # links: Lagerliste
         left = QWidget(); lv = QVBoxLayout(left); lv.setContentsMargins(0, 0, 0, 0)
         h = QLabel("Lager"); h.setObjectName("h2"); lv.addWidget(h)
-        self.only_own = QCheckBox("nur eigene und Team (keine fremden)"); self.only_own.setChecked(True); self.only_own.toggled.connect(self.refresh)
+        self.only_own = QCheckBox("fremde Behälter ausblenden"); self.only_own.setChecked(True); self.only_own.toggled.connect(self.refresh)
         lv.addWidget(self.only_own)
         self.clist = QListWidget(); self.clist.setIconSize(QSize(18, 18)); self.clist.currentItemChanged.connect(lambda *_: self.fill_items())
         self.clist.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.clist.setTextElideMode(Qt.ElideRight)
@@ -113,7 +154,7 @@ class Dashboard(GameWindow):
         self.planrolle.setStyleSheet("QScrollArea { background: rgba(0,0,0,0.25); border: none; border-radius: 8px; } QScrollArea > QWidget > QWidget { background: transparent; }")
         self.verlauf = QListWidget(); self.verlauf.setSelectionMode(QListWidget.NoSelection); self.verlauf.setWordWrap(True)
         self.verlauf.setStyleSheet("QListWidget { background: rgba(0,0,0,0.25); } QListWidget::item { padding: 9px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); }")
-        self.stapel = QStackedWidget(); [self.stapel.addWidget(w_) for w_ in (self.tiles, self.planrolle, self.verlauf)]; rv.addWidget(self.stapel, 1)
+        self.regal = Regal(); self.stapel = QStackedWidget(); [self.stapel.addWidget(w_) for w_ in (self.tiles, self.planrolle, self.verlauf, self.regal)]; rv.addWidget(self.stapel, 1)
         legend = QLabel("<span style='color:#3EDE5C'>■</span> braucht der Sammeltisch &nbsp; "
                         "<span style='color:#78B9FF'>■</span> behalten (Sammlung) &nbsp; <span style='color:#AC80FF'>■</span> ein Mitspieler braucht es &nbsp; "
                         "<span style='color:#FFA81E'>■</span> zu viel &nbsp; <span style='color:#FF5A6E'>■</span> verkaufen &nbsp; <span style='color:#8A9098'>■</span> wegwerfen &nbsp; <span style='color:#D8D8D8'>■</span> sonstige")
@@ -173,6 +214,7 @@ class Dashboard(GameWindow):
             friends = dict(getattr(self.engine, "friends", {}) or {}); team = self.engine.team; S = self.engine.storage
             self.verlauf_daten = [dict(e) for e in team.verlauf] if team else []; self.uhr = S.uhr(); self.ich = S.wer
             nr = S.nummern(); self.anz = {k: S.anzeige(k) for k in st}; self.nr = nr
+            self.wem = {k: self._besitzer(S, team, k, c) for k, c in st.items()}
             self.zuletzt = {k: (team.name(c["von"]) if team and c.get("von") else "", c.get("zeit") or 0) for k, c in st.items()}
         self.mit = [n for n, e in friends.items() if e.get("uebrig") is not None]
         sig = (repr(sorted((n, e.get("online"), repr(e.get("bedarf")), repr(e.get("uebrig")), repr(e.get("bestand"))) for n, e in friends.items())), repr(self.anz), len(self.verlauf_daten), repr(self.verlauf_daten[-1:]), int(self.uhr // 60),
@@ -185,52 +227,113 @@ class Dashboard(GameWindow):
         for n, e in friends.items():
             for i, c in (e.get("bedarf") or {}).items(): self.fneed.setdefault(i, []).append((n, c))
         cur = self.clist.currentItem().data(Qt.UserRole) if self.clist.currentItem() else ALLE
-        self.clist.blockSignals(True); self.clist.clear()
-        rows = [(ALLE, None), ("fehlt", {"text": f"❗  Fehlt in Sammlungen\n{len(fehlt)} Items, von denen du noch keins hast"}),
-                ("weg", {"text": f"Verkaufen & Wegwerfen\n{sum(e[0] for e in weg.values())} Items ohne Nutzen für Sammlungen"})] + sorted(((k, v) for k, v in st.items()
-                                        if not self.only_own.isChecked() or k == "tasche" or v.get("typ") in ("lager", "fahrzeug", "team")),
-                                       key=lambda kv: (kv[0] != "tasche", kv[1].get("typ") == "team", kv[1].get("typ") == "fahrzeug", self.nr.get(kv[0], 0)))
-        kopf = []
-        if self.engine.team: kopf.append(("verlauf", {"text": f"Team-Verlauf\n{self._letzter()}"}))
-        if self.mit: kopf.append(("tausch", {"text": f"Clan-Tausch\n{len(self.tausch()[0])} kannst du geben · {len(self.tausch()[1])} bekommen"}))
-        rows[3:3] = kopf
-        for n, e in sorted(friends.items(), key=lambda x: (x[1].get("art") == "clan", not x[1].get("online"), x[0])):
-            if e.get("art") == "clan": continue                                  # der Clan steht gesammelt unter Clan-Tausch
-            an = "● online" if e.get("online") else "zuletzt " + vor(time.time() - e.get("zeit", 0)); was = "gleicher Sammeltisch wie du" if e.get("gleicher_tisch") else f"{len(e.get('bedarf') or {})} Sorten offen"
-            rows.append((f"fb:{n}", {"text": f"{n} braucht\n{was} · {an}"}))
-            if e.get("bestand"): rows.append((f"fh:{n}", {"text": f"{n} hat\n{sum(e['bestand'].values())} Items in Lagern & Tasche"}))
-            elif e.get("tasche"): rows.append((f"ft:{n}", {"text": f"{n} trägt bei sich\n{sum(e['tasche'].values())} Items für Sammlungen"}))
-        sel = 0
-        for i, (k, v) in enumerate(rows):
-            if k in ("fehlt", "weg", "verlauf", "tausch") or k.startswith(("fb:", "fh:", "ft:")):
-                it = QListWidgetItem(v["text"]); it.setData(Qt.UserRole, k); it.setForeground(QBrush(QColor(120, 190, 255) if k == "fehlt" else QColor(255, 120, 100) if k == "weg" else VIOLETT.lighter(115)))
-                self.clist.addItem(it)
-                if k == cur: sel = i
-                continue
-            if k == ALLE:
-                tot = sum(stueck(c.get("items", {})) for kk, c in st.items() if kk == "tasche" or c.get("typ") in ("lager", "fahrzeug"))
-                text = f"Alle Lager zusammen  ·  {tot} Items"
-            else:
-                val = sum((self.cat.get(i, {}).get("value") or 0) * n for i, n in v.get("items", {}).items())
-                wer, z = self.zuletzt.get(k, ("", 0)); name = self.anz.get(k, k); num = f"#{self.nr[k]}  " if k in self.nr and not name.endswith(str(self.nr[k])) and f" {self.nr[k]} (" not in name else ""
-                stand = f" · {wer} {vor(self.uhr - z)}" if wer not in ("", "Du") and z else f" · {v['zuletzt'][11:]}" if v.get("zuletzt") else ""
-                text = f"{num}{name}\n" + (f"{TYP_NAME['team']} · " if v.get("typ") == "team" else "") + f"{stueck(v.get('items', {}))} Items · {money(val)}{stand}"
-            it = QListWidgetItem(("●  " if k in opened else "") + text); it.setData(Qt.UserRole, k)
-            if k in opened: it.setForeground(QBrush(QColor(200, 240, 60)))
-            elif v and v.get("neu"): it.setText("●  " + it.text()); it.setForeground(QBrush(VIOLETT.lighter(115))); it.setToolTip("Seit deinem letzten Besuch hat ein Mitspieler hier etwas geändert")
+        roll = self.clist.verticalScrollBar().value(); self.clist.blockSignals(True); self.clist.clear()
+        rows = self._zeilen(st, fehlt, weg, friends); sel = 0
+        for i, (k, art, text, tip) in enumerate(rows):
+            it = QListWidgetItem(text); it.setData(Qt.UserRole, k); offen = k in opened; v = st.get(k) or {}
+            if art == "titel":                       # blosse Ueberschrift
+                f = it.font(); f.setBold(True); f.setPixelSize(11); it.setFont(f); it.setFlags(Qt.NoItemFlags); it.setForeground(QBrush(QColor(140, 140, 140)))
+            elif art == "person":
+                f = it.font(); f.setBold(True); f.setPixelSize(14); it.setFont(f); it.setForeground(QBrush(QColor(255, 255, 255) if k == "p:" else VIOLETT.lighter(125))); it.setBackground(QBrush(QColor(255, 255, 255, 20) if k == "p:" else QColor(172, 128, 255, 38)))
+            elif offen: it.setText(text.replace("     ", "  ●  ", 1)); it.setForeground(QBrush(QColor(200, 240, 60)))
+            elif v.get("neu"): it.setText(text.replace("     ", "  ●  ", 1)); it.setForeground(QBrush(VIOLETT.lighter(115))); tip = "Seit deinem letzten Besuch hat ein Mitspieler hier etwas geändert"
+            elif art: it.setForeground(QBrush({"blau": QColor(120, 190, 255), "rot": QColor(255, 120, 100), "violett": VIOLETT.lighter(115)}[art]))
+            if tip: it.setToolTip(tip)
             self.clist.addItem(it)
-            if k == cur: sel = i
+            if k == cur and art != "titel": sel = i
         # gerade geoeffnetes Lager automatisch zeigen
-        auto = next((i for i, (k, _) in enumerate(rows) if k in opened and k != "tasche"), None)
+        auto = next((i for i, (k, *_) in enumerate(rows) if k in opened and k != "tasche"), None); jetzt = {k for k in opened if k != "tasche"}
+        if jetzt == getattr(self, "_offen_alt", None): auto = None            # nur beim Oeffnen hinspringen, danach darf man woanders hinschauen
+        self._offen_alt = jetzt
         self.clist.setCurrentRow(auto if auto is not None else sel); self.clist.blockSignals(False)
+        if auto is None and cur != ALLE: self.clist.verticalScrollBar().setValue(roll)
         self.fill_items()
+
+    @staticmethod
+    def _besitzer(S, team, k, c):
+        """Kennung des Mitspielers, dem der Behaelter gehoert; '' = mir, None = Fremder"""
+        if k == "tasche": return ""
+        if c.get("typ") not in ("lager", "fahrzeug", "team"): return None
+        w = S.wer_ist(c.get("besitzer")) if c.get("besitzer") else None
+        return w["wer"] if w else (c.get("von") or "") if c.get("typ") == "team" else ""
+
+    def _zeilen(self, st, fehlt, weg, friends):
+        """Liste links: Ueberblick, dann je Person ihre Lager. -> [(schluessel, art, text, tooltip)]"""
+        zahl = lambda ks: (sum(stueck(st[k].get("items", {})) for k in ks), sum((self.cat.get(i, {}).get("value") or 0) * n for k in ks for i, n in st[k].get("items", {}).items()))
+        meine = [k for k in st if self.wem[k] == ""]; alle = zahl([k for k in st if k == "tasche" or st[k].get("typ") in ("lager", "fahrzeug")])
+        rows = [("t1", "titel", "ÜBERBLICK", ""), (ALLE, "", f"Alle Lager zusammen\n{alle[0]} Items · {money(alle[1])}", ""), ("fehlt", "blau", f"Fehlt in Sammlungen\n{len(fehlt)} Items, von denen du noch keins hast", ""),
+                ("weg", "rot", f"Verkaufen & Wegwerfen\n{sum(e[0] for e in weg.values())} Items ohne Nutzen für Sammlungen", "")]
+        if self.engine.team: rows.append(("verlauf", "violett", f"Team-Verlauf\n{self._letzter()}", ""))
+        if self.mit: rows.append(("tausch", "violett", f"Clan-Tausch\n{len(self.tausch()[0])} kannst du geben · {len(self.tausch()[1])} bekommen", ""))
+        ordnung = lambda k: (k != "tasche", self._auto(st[k]), self.nr.get(k, 0)); self.gruppen = {}
+        def lager(ks):
+            for k in sorted(ks, key=ordnung):
+                n, w = zahl([k]); wer, z = self.zuletzt.get(k, ("", 0)); stand = f" · {wer} {vor(self.uhr - z)}" if wer not in ("", "Du") and z else ""
+                rows.append((k, "", f"     {self._kurz(k)}\n     {n} Items · {money(w)}{stand}", ""))
+        def was(ks): l = sum(not self._auto(st[k]) for k in ks if k != "tasche"); a = sum(self._auto(st[k]) for k in ks); return " · ".join([f"{l} Lager"] * bool(l) + [f"{a} Fahrzeug" + "e" * (a > 1)] * bool(a)) or "noch keine Lager"
+        n, w = zahl(meine); self.gruppen[""] = sorted(meine, key=ordnung); rows.append(("p:", "person", f"MEINE LAGER\n{was(meine)} · {money(w)}", "Klick zeigt alle deine Lager nebeneinander")); lager(meine)
+        namen = {e["wer"]: (n, e) for n, e in friends.items() if e.get("art") != "clan" and e.get("wer")}
+        for w_ in {x for x in self.wem.values() if x} - set(namen): namen[w_] = (next((self.zuletzt[k][0] for k in st if self.wem[k] == w_ and self.zuletzt[k][0]), "Mitspieler"), {})
+        self.person = {}
+        for w_, (n, e) in sorted(namen.items(), key=lambda x: (not x[1][1].get("online"), x[1][0].lower())):
+            ks = [k for k in st if self.wem[k] == w_]; an = "● online" if e.get("online") else "zuletzt " + vor(time.time() - e["zeit"]) if e.get("zeit") else "offline"
+            self.gruppen[w_] = sorted(ks, key=ordnung); self.person[w_] = (n, e, an); rows.append((f"p:{w_}", "person", f"{n.upper()}   {an}\n{was(ks)}" + (f" · {money(zahl(ks)[1])}" if ks else ""), f"Klick zeigt alle Lager von {n} nebeneinander")); lager(ks)
+            if e.get("bestand"): rows.append((f"fh:{n}", "", f"     Bestand\n     {sum(e['bestand'].values())} Items in Lagern & Tasche", "Alte Version: einzelne Lager kann sie nicht mitschicken"))
+            elif e.get("tasche"): rows.append((f"ft:{n}", "", f"     Trägt bei sich\n     {sum(e['tasche'].values())} Items für Sammlungen", ""))
+            if e: rows.append((f"fb:{n}", "", f"     Braucht\n     " + ("gleicher Sammeltisch wie du" if e.get("gleicher_tisch") else f"{len(e.get('bedarf') or {})} Sorten offen"), ""))
+        fremd = [k for k in st if self.wem[k] is None]
+        if fremd and not self.only_own.isChecked(): rows.append(("t2", "titel", "FREMDE UND UNBEKANNTE", "")); lager(fremd)
+        return rows
+
+    @staticmethod
+    def _auto(c): return c.get("typ") == "fahrzeug" or c.get("typ") == "team" and c.get("art") == "fahrzeug"
+
+    def _kurz(self, k):
+        """Name ohne Besitzer – der steht schon darueber."""
+        n = self.anz.get(k, k); m = self.zuletzt.get(k, ("",))[0]; p = self.person.get(self.wem.get(k) or "", ("",))[0] if hasattr(self, "person") else ""
+        for x in {m, p, n.rsplit(" (", 1)[-1].rstrip(")") if n.endswith(")") and self.wem.get(k) else ""}:
+            if x and n.endswith(f" ({x})"): n = n[:-len(x) - 3]
+        return n if k == "tasche" or k not in self.nr or n.endswith(f" {self.nr[k]}") else f"#{self.nr[k]}  {n}"
+
+    def _zellen(self, c):
+        """Lagerplan; ist die Lage unbekannt, werden die Items der Reihe nach eingeraeumt."""
+        if c.get("zellen"): return c["zellen"]
+        z, belegt = {}, set(); g = self.plan.groesse
+        for i, n in sorted(c.get("items", {}).items(), key=lambda e: (-g(e[0])[0] * g(e[0])[1], -(self.cat.get(e[0], {}).get("value") or 0))):
+            w, h = g(i); w = min(w, 6); r = 0
+            while True:
+                x = next((x for x in range(7 - w) if not any((r + a, x + b) in belegt for a in range(h) for b in range(w))), None)
+                if x is not None: break
+                r += 1
+            belegt |= {(r + a, x + b) for a in range(h) for b in range(w)}; z[f"{r},{x}"] = [i, n]
+        return z
+
+    def _person(self, w):
+        """Alle Lager einer Person auf einen Blick."""
+        ks = self.gruppen.get(w, []); karten = []; n, e, an = self.person.get(w, ("", {}, ""))
+        for k in ks:
+            c = self.state[k]; z = self._zellen(c); wer, t = self.zuletzt.get(k, ("", 0)); it = c.get("items", {})
+            unter = f"{stueck(it)} Items · {money(sum((self.cat.get(i, {}).get('value') or 0) * m for i, m in it.items()))}" + (f" · {wer} {vor(self.uhr - t)}" if wer not in ("", "Du") and t else "") + ("" if it else " · leer")
+            def bauen(k=k, c=c, z=z):
+                q = Klein(self.plan.groesse, lambda: self._waehlen(k)); q.setToolTip("Klick: groß anzeigen"); q.zeigen(z, self.cat, {i: f for i in c.get("items", {}) for f in [self._farbe(i)] if f}, (c.get("neu") or {}).get("p"), lambda i, m: self._tip(i, m)); return q
+            import html
+            karten.append((("<span style='color:#C8F03C'>●</span> " if k in self.opened else "") + html.escape(self._kurz(k)), unter, max([2] + [int(p.split(",")[0]) + self.plan.groesse(v[0])[1] for p, v in z.items()]), bauen))
+        self.stapel.setCurrentIndex(3); self.regal.zeigen(karten); self.head.setText(f"Lager von {n}" if w else "Meine Lager"); alle = {i: m for k in ks for i, m in self.state[k].get("items", {}).items()}
+        zus = "" if not w else (" · zählen zu deinem Bestand" if e.get("gemeinsam") else " · nur zum Ansehen, zählen nicht zu deinem Bestand")
+        self.info.setText((f"{an} · " if w else "") + f"{len(ks)} Behälter · {len(alle)} Sorten{zus} · Klick auf ein Lager öffnet es groß" if ks else f"{n} hat noch kein Lager geöffnet, seit das Overlay läuft. Sobald das passiert, erscheint es hier.")
+
+    def _waehlen(self, k):
+        i = next((i for i in range(self.clist.count()) if self.clist.item(i).data(Qt.UserRole) == k), None)
+        if i is not None: self.clist.setCurrentRow(i); self.clist.scrollToItem(self.clist.item(i))
 
     def fill_items(self):
         if not hasattr(self, "state"): return
         cur = self.clist.currentItem().data(Qt.UserRole) if self.clist.currentItem() else ALLE
-        where = {}; self.stapel.setCurrentIndex(0); einzel = cur in self.state and cur != "tasche"; self.b_plan.setVisible(einzel); self.sort.setVisible(cur != "verlauf")
+        where = {}; self.stapel.setCurrentIndex(0); einzel = cur in self.state and cur != "tasche"; person = cur[2:] if cur.startswith("p:") else None; self.b_plan.setVisible(einzel or person is not None); self.sort.setVisible(cur != "verlauf")
         if cur == "verlauf": self._verlauf(); return
         if cur == "tausch": self._tausch(); return
+        if person is not None and person not in self.gruppen: person = ""
+        if person is not None and self.b_plan.isChecked() and not self.search.text().strip(): self._person(person); return
         if cur == ALLE:
             items = {}
             for k, c in self.state.items():
@@ -238,6 +341,11 @@ class Dashboard(GameWindow):
                     for i, n in c.get("items", {}).items():
                         items[i] = items.get(i, 0) + n; where.setdefault(i, []).append(f"{self.anz.get(k, k)}: {n}")
             title = "Alle Lager zusammen"
+        elif person is not None:
+            items = {}
+            for k in self.gruppen[person]:
+                for i, n in self.state[k].get("items", {}).items(): items[i] = items.get(i, 0) + n; where.setdefault(i, []).append(f"{self._kurz(k)}: {n}")
+            title = f"Lager von {self.person[person][0]}" if person else "Meine Lager"
         elif cur == "fehlt":
             items = {r["id"]: 0 for r in self.fehlt}; title = "Fehlt in Sammlungen – davon hast du noch keins"
             with self.lock:
@@ -316,15 +424,16 @@ class Dashboard(GameWindow):
         w = self.weg.get(iid)
         return marken.MARKEN["tisch"][0] if self.need.get(iid) else VIOLETT if self.fneed.get(iid) else marken.MARKEN["zuviel" if w[2] == "zu" else w[2]][0] if w else marken.MARKEN["behalten"][0] if iid in self.hoch else None
 
+    def _tip(self, iid, n):
+        t = [self.name(iid), f"Anzahl: {money(n) if iid == 'cash' else n}", f"Wert: {money((self.cat.get(iid, {}).get('value') or 0) * n)}"]
+        if self.need.get(iid): t.append(f"Der Sammeltisch braucht {self.need[iid]}")
+        if self.fneed.get(iid): t.append("Mitspieler brauchen: " + ", ".join(f"{a} {b}" for a, b in self.fneed[iid]))
+        if iid in self.weg: t.append(self.weg[iid][1])
+        return "\n".join(t)
+
     def _plan(self, cid, title):
         c = self.state[cid]; neu = c.get("neu") or {}; wer, z = self.zuletzt.get(cid, ("", 0))
-        def tip(iid, n):
-            t = [self.name(iid), f"Anzahl: {money(n) if iid == 'cash' else n}", f"Wert: {money((self.cat.get(iid, {}).get('value') or 0) * n)}"]
-            if self.need.get(iid): t.append(f"Der Sammeltisch braucht {self.need[iid]}")
-            if self.fneed.get(iid): t.append("Mitspieler brauchen: " + ", ".join(f"{a} {b}" for a, b in self.fneed[iid]))
-            if iid in self.weg: t.append(self.weg[iid][1])
-            return "\n".join(t)
-        self.stapel.setCurrentIndex(1); self.plan.zeigen(c["zellen"], self.cat, {i: f for i in c.get("items", {}) for f in [self._farbe(i)] if f}, neu.get("p"), tip); self.head.setText(title)
+        self.stapel.setCurrentIndex(1); self.plan.zeigen(c["zellen"], self.cat, {i: f for i in c.get("items", {}) for f in [self._farbe(i)] if f}, neu.get("p"), self._tip); self.head.setText(title)
         info = f"{len(c.get('items', {}))} Sorten · {stueck(c.get('items', {}))} Items" + (f" · zuletzt {'von dir' if wer == 'Du' else wer} ({vor(self.uhr - z)})" if wer and z else "")
         if neu: info += " · seit deinem Besuch: " + ", ".join([f"+{n} {self.name(i)}" for i, n in list(neu.get("p", {}).items())[:4]] + [f"−{n} {self.name(i)}" for i, n in list(neu.get("m", {}).items())[:4]])
         self.info.setText(info)
