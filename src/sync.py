@@ -1,7 +1,7 @@
 """Verbindung zu Team und Clan: empfaengt sofort (eine offene Leitung), schickt eigene Aenderungen gebuendelt.
 Was geteilt wird und wie Staende zusammengefuehrt werden, steht in team.py; Verschluesselung und Uebertragung in funk.py."""
 import collections, json, os, pathlib, secrets, threading, time
-import appsettings, funk
+import appsettings, funk, netz
 from funk import code_aus, neuer_code            # noqa: F401 (Einstellungen nutzen das)
 from team import Team, Clan
 import sync_alt
@@ -36,7 +36,9 @@ class Sync(threading.Thread):
         except OSError: pass
         self._gesichert = time.time()
 
-    def jetzt(self): self.wake.set()
+    def jetzt(self):
+        self.wake.set(); e = self.empfang
+        if e: e.wecken()
 
     def gelernt(self, bild, groesse, iid):
         """Im Lernmodus (F8) zugeordnet -> auch fuer das Team."""
@@ -148,8 +150,8 @@ class Sync(threading.Thread):
                 if self.empfang.verbunden and not self.eingang: warten |= self._senden(k, z, name, jetzt)
             if self.team and self.empfang.verbunden: self._alt_senden(cfg, name, jetzt)
         except Exception as e:
-            m = str(e) if isinstance(e, RuntimeError) else f"keine Verbindung ({type(e).__name__})"
-            if m != self._fehler: self.log("Sync-Fehler: " + m); self._fehler = m
+            g = netz.grund(e) if isinstance(e, (OSError, funk.Fehler)) else netz.Grund("sonst", "Fehler beim Abgleich", "", f"{type(e).__name__}: {e}")
+            if g != self._fehler: self.log(f"Sync-Fehler: {g.kurz} ({g.technik})"); self._fehler = g
         else:
             if self._fehler and self.empfang.verbunden and time.time() > self.sender.gesperrt: self._fehler = None
         self._freunde(jetzt, name); self._status(jetzt)
@@ -191,7 +193,7 @@ class Sync(threading.Thread):
     def _status(self, jetzt):
         f = self._fehler or (self.empfang.fehler if self.empfang and not self.empfang.verbunden else None)
         def text(z):
-            if f: return f"⚠ {f}"
+            if f: return f"⚠ {f.kurz}"
             if not self.empfang.verbunden: return "verbinde …"
             n = len(z.leute); on = sum(z.online(w, jetzt) for w in z.leute)
             return f"verbunden · {on} von {n} online" if n else "verbunden · warte auf Mitspieler mit demselben Code"

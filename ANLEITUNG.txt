@@ -39,6 +39,8 @@ ZUSAMMEN SPIELEN (F11 -> Team & Clan)
  TEAM  2 bis 3 Leute in einer Party. Lager, Autos, Sammeltisch, Taschen und
        Grow-Timer sind bei allen gleich. Einer klickt "Neuer Code", die anderen
        fügen ihn ein. Den Code nur Leuten geben, die an eure Lager dürfen.
+       Der Code wird sofort gespeichert und getestet. Geht etwas nicht, steht
+       darunter, woran es liegt und was hilft.
  CLAN  beliebig viele. Zeigt nur, wer was braucht und wer was übrig hat.
 
  F10 -> Lager anklicken   wo genau was liegt

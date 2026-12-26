@@ -528,6 +528,8 @@ class SettingsWindow(GameWindow):
     def _code_reihe(self, art):
         """Eingabefeld + Knoepfe fuer einen Code (Team oder Clan)."""
         f = QLineEdit(); f.setPlaceholderText("Code einfügen – oder rechts einen neuen erstellen"); r = QHBoxLayout(); r.addWidget(f, 1)
+        f.textEdited.connect(lambda t: self._code_eingabe(art, t)); f.returnPressed.connect(lambda: self._testen(art))
+        b0 = QPushButton("Speichern && testen"); b0.setCursor(Qt.PointingHandCursor); b0.clicked.connect(lambda: self._testen(art)); r.addWidget(b0); setattr(self, f"f_{art}_test", b0)
         b1 = QPushButton("Neuer Code"); b1.clicked.connect(lambda: self._new_code(art)); r.addWidget(b1)
         b2 = QPushButton("Kopieren"); b2.clicked.connect(lambda: self._copy_code(art)); r.addWidget(b2); return f, r
 
@@ -545,20 +547,23 @@ class SettingsWindow(GameWindow):
             t = QLabel(text); t.setWordWrap(True); t.setObjectName("hint"); v.addWidget(t)
             f = QFormLayout(); f.setVerticalSpacing(8); f.setHorizontalSpacing(18); v.addLayout(f)
             an = QCheckBox("eingeschaltet"); feld, reihe = self._code_reihe(art); st = QLabel(); st.setObjectName("hint"); f.addRow(an); f.addRow("Code", reihe); f.addRow("Status", st)
+            erg = QLabel(); erg.setWordWrap(True); erg.setTextFormat(Qt.RichText); erg.hide(); f.addRow(erg); setattr(self, f"f_{art}_erg", erg)
+            kop = QPushButton("Meldung kopieren"); kop.hide(); kop.clicked.connect(lambda _=0, a=art: self._bericht(a)); zeile = QHBoxLayout(); zeile.addWidget(kop); zeile.addStretch(); f.addRow(zeile); setattr(self, f"f_{art}_kop", kop)
+            an.clicked.connect(lambda ja, a=art: self._testen(a) if ja else self._abschalten(a))
             setattr(self, f"f_{art}_on", an); setattr(self, f"f_{art}_code", feld); setattr(self, f"f_{art}_status", st)
         self.f_clanm = QCheckBox("Auch im Inventar anzeigen, was der Clan braucht (bei kleinen Clans praktisch, bei großen zu viel)"); v.addWidget(self.f_clanm)
-        r = QHBoxLayout(); b3 = QPushButton("Jetzt abgleichen"); b3.clicked.connect(self._sync_now); r.addWidget(b3); r.addStretch(); v.addLayout(r)
         self.f_tree = QTreeWidget(); self.f_tree.setHeaderLabels(["Mitspieler / Sammlung", "Stand", "Lager zählen zusammen"]); self.f_tree.setColumnWidth(0, 330); self.f_tree.setColumnWidth(1, 210)
         self.f_tree.setMinimumHeight(170); v.addWidget(self.f_tree, 1)
         d = QLabel("Die Verbindung läuft verschlüsselt über den kostenlosen Dienst ntfy.sh, ohne Konto. Wer den Code nicht hat, kann nichts lesen."); d.setObjectName("hint"); d.setWordWrap(True); v.addWidget(d)
         self.f_timer = QTimer(self); self.f_timer.timeout.connect(self._friends_live); self.f_timer.start(2000)
+        self._tests = {}; self.f_ptimer = QTimer(self); self.f_ptimer.timeout.connect(self._test_zeigen); self._auto = None
         return w
 
     def _new_code(self, art):
         import sync
         feld = getattr(self, f"f_{art}_code"); wort = {"team": "Team", "clan": "Clan"}[art]
         if feld.text().strip() and QMessageBox.question(self, "Neuer Code", f"Den eingetragenen {wort}-Code ersetzen? Die anderen brauchen dann den neuen.") != QMessageBox.Yes: return
-        code = sync.neuer_code(); feld.setText(code); getattr(self, f"f_{art}_on").setChecked(True); self._save_friends(); self._sync_now(); self._copy_code(art)
+        code = sync.neuer_code(); feld.setText(code); self._testen(art); self._copy_code(art)
         QMessageBox.information(self, "Code erstellt", f"Dein {wort}-Code (schon kopiert):\n\n{code}\n\nDie anderen fügen ihn unter F11 → Team & Clan bei „{wort}“ ein.")
 
     def _copy_code(self, art):
@@ -568,6 +573,44 @@ class SettingsWindow(GameWindow):
     def _sync_now(self):
         self._save_friends(); s = getattr(self.engine, "sync", None)
         if s: s.jetzt()
+
+    def _code_eingabe(self, art, text):
+        """Eingefuegt oder getippt: Ist der Code vollstaendig, wird er sofort gespeichert und getestet."""
+        import pruefung
+        e = getattr(self, f"f_{art}_erg"); getattr(self, f"f_{art}_kop").hide(); self._tests.pop(art, None); self._knopf(art)
+        if pruefung.vollstaendig(text): QTimer.singleShot(150, lambda: self._testen(art) if getattr(self, f"f_{art}_code").text() == text and art not in self._tests else None)
+        elif text.strip(): e.setText("<span style='color:#9A9A9A'>Noch nicht gespeichert. Sobald der Code vollständig ist, wird er gespeichert und getestet.</span>"); e.show()
+        else: e.hide()
+
+    def _testen(self, art):
+        """Speichern, verbinden und Schritt fuer Schritt pruefen."""
+        import pruefung
+        s = getattr(self.engine, "sync", None); feld = getattr(self, f"f_{art}_code"); text = feld.text().strip(); alt = self._tests.get(art)
+        if alt and not alt.fertig: return
+        getattr(self, f"f_{art}_on").setChecked(bool(text)); self._sync_now()
+        if s is None: return
+        if (c := pruefung.funk.code_aus(text)) and c != feld.text(): feld.setText(c)
+        import sync
+        p = pruefung.Pruefung(s, art, text, (self.f_name.text().strip() or sync.standard_name())[:24], s.log); self._tests[art] = p; p.start(); self._knopf(art); self._test_zeigen(); self.f_ptimer.start(200)
+
+    def _abschalten(self, art): self._tests.pop(art, None); getattr(self, f"f_{art}_erg").hide(); getattr(self, f"f_{art}_kop").hide(); self._knopf(art); self._sync_now(); self.notify("Ausgeschaltet und gespeichert")
+
+    def _knopf(self, art):
+        p = self._tests.get(art); b = getattr(self, f"f_{art}_test"); l = bool(p and not p.fertig); b.setEnabled(not l); b.setText("teste …" if l else "Speichern && testen")
+
+    def _test_zeigen(self):
+        import html
+        art_von = {"ok": ("✓", "#8FD16A"), "fehler": ("✗", "#FF6B5E"), "hinweis": ("!", "#F0A030"), "hilfe": ("→", "#E6E6E6"), "laeuft": ("…", "#9A9A9A")}
+        for art, p in list(self._tests.items()):
+            e = getattr(self, f"f_{art}_erg"); t = "<br>".join(f"<span style='color:{art_von[z][1]}'><b>{art_von[z][0]}</b>&nbsp; {html.escape(x)}</span>" for z, x in list(p.zeilen))
+            if t != e.text(): e.setText(t)
+            e.setVisible(bool(t)); getattr(self, f"f_{art}_kop").setVisible(p.fertig and p.gut is False); self._knopf(art)
+        if all(p.fertig for p in self._tests.values()): self.f_ptimer.stop(); self._friends_live()
+
+    def _bericht(self, art):
+        from PySide6.QtGui import QGuiApplication
+        p = self._tests.get(art)
+        if p: QGuiApplication.clipboard().setText(p.bericht()); self.notify("Meldung kopiert – ohne deinen Code")
 
     def _save_friends(self):
         import sync
@@ -620,7 +663,9 @@ class SettingsWindow(GameWindow):
         with self.lock:
             self._read_sets(); self._read_rules(); self._read_stock()
             self.engine.rules.save(); self.engine.storage.save(); self.engine._leeren()
-        self._read_general(); self._save_friends()
+        self._read_general(); vorher = appsettings.load(); self._save_friends(); nachher = appsettings.load()
+        for art, an, code in (("team", "sync_aktiv", "sync_code"), ("clan", "clan_aktiv", "clan_code")):
+            if nachher.get(an) and (vorher.get(an), vorher.get(code)) != (True, nachher.get(code)): self._testen(art)
         c = appsettings.load(); c["grow_anzeige"] = self.gr_show.isChecked(); c["taste_grow"] = self.gr_key.text().strip().upper()
         c["telegram_token"] = self.tg_token.text().strip(); c["telegram_chat"] = self.tg_chat.text().strip()
         c["telegram_ernte"] = self.tg_ernte.isChecked(); c["telegram_tisch"] = self.tg_tisch.isChecked(); c["telegram_fehler"] = self.tg_fehler.isChecked()

@@ -5,6 +5,8 @@ Die Signatur wird mit dem Schluessel unten geprueft – ohne den passenden gehei
 Persoenliche Daten (Lager, Einstellungen, Gelerntes) stehen nie in der Liste und werden nie angefasst.
 """
 import base64, hashlib, json, pathlib, shutil, sys, threading, time, urllib.parse, urllib.request
+try: import netz            # mitgelieferte Zertifikate; beim allerersten Installieren liegt die Datei noch nicht da
+except ImportError: pass
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = "Kryschtzyk/robrun-overlay"; BASIS = f"https://raw.githubusercontent.com/{REPO}"

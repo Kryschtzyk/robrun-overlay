@@ -31,9 +31,12 @@ jobs:
         run: |
           & "$env:LOCALAPPDATA\$env:ORDNER\python\python.exe" -E -s werkzeug\test_aufnahme.py
           if ($LASTEXITCODE -ne 0) { throw 'doppelte Freigabe' }
-      - name: Team ueber den echten Dienst (zwei Spieler)
+      - name: Team ueber den echten Dienst (zwei Spieler), ohne ISRG-Zertifikate in Windows
         shell: powershell
+        env:
+          PYTHONUTF8: "1"
         run: |
+          foreach ($s in 'Root','AuthRoot','CA') { Get-ChildItem "Cert:\LocalMachine\$s" | Where-Object { $_.Subject -match 'ISRG' } | ForEach-Object { "entfernt: $($_.Subject)"; Remove-Item $_.PSPath -Force } }
           & "$env:LOCALAPPDATA\$env:ORDNER\python\python.exe" -E -s werkzeug\test_team.py
           if ($LASTEXITCODE -ne 0) { throw 'Team-Test' }
       - name: Zweimal starten und nachsehen

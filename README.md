@@ -53,6 +53,7 @@ Mehr dazu in der [Kurzanleitung](ANLEITUNG.txt).
 ## Zusammen spielen
 
 Unter **F11 → Team & Clan**. Einer klickt „Neuer Code“ und schickt ihn den anderen, die fügen ihn ein.
+Ein vollständiger Code wird sofort gespeichert und getestet. Geht etwas nicht, steht direkt darunter, woran es liegt und was hilft.
 
 **Team** (Party, 2 bis 3 Leute, ihr kommt gegenseitig an eure Lager)
 
