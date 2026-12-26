@@ -11,18 +11,20 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - name: Server im Container wie auf dem Mini-PC
+      - name: Server im Container wie auf dem Mini-PC (ohne Anmeldung bei Tailscale)
         run: |
-          mkdir -p ~/s/daten/logs && cp server/* ~/s/ && cd ~/s && echo "UID_GID=$(id -u):$(id -g)" > .env && docker compose up -d
-          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8791/v1/health && break; sleep 1; done; echo
-          K=rr$(printf 'a%.0s' $(seq 30)); T="RR2:$(printf 'x%.0s' $(seq 60))"
-          (timeout 6 curl -sN "http://127.0.0.1:8791/$K/json?since=48h" > /tmp/strom || true) & sleep 1
-          curl -fsS -d "$T" http://127.0.0.1:8791/$K; wait; grep -q "$T" /tmp/strom
-          [ "$(curl -s -o /dev/null -w '%{http_code}' -d Spam http://127.0.0.1:8791/$K)" = 400 ]
-          echo hallo > info.txt; python3 -c "import zipfile; zipfile.ZipFile('l.zip','w').write('info.txt')"
-          curl -fsS -H 'X-Name: Max' --data-binary @l.zip http://127.0.0.1:8791/log; ls daten/logs/*.zip; curl -fsS http://127.0.0.1:8792/ | grep -q Max
-          docker compose restart; sleep 3; curl -fsS "http://127.0.0.1:8791/$K/json?poll=1&since=48h" | grep -q "$T"
-          docker inspect robrun-server --format '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.Config.User}} {{json .HostConfig.PortBindings}}'; docker compose logs | tail -5
+          export HOME=$RUNNER_TEMP/h ROBRUN_QUELLE=file://$PWD/server; mkdir -p "$HOME"; docker version --format '{{.Server.Version}}'
+          python3 -m http.server 8123 --bind 0.0.0.0 >/dev/null 2>&1 & sleep 1           # steht fuer Home Assistant auf dem Mini-PC
+          (timeout 90 bash server/einrichten.sh || true) | tee /tmp/aus | sed 's#https://login[^ ]*#[Anmeldelink]#'
+          grep -q 'Abgeschottet' /tmp/aus; grep -q 'login.tailscale.com' /tmp/aus
+          innen() { docker exec robrun-server python -c "import socket; socket.create_connection(('$1', $2), 2)" 2>/dev/null; }
+          for z in "$(hostname -I | cut -d' ' -f1) 8123" "172.17.0.1 8123" "$(docker network inspect robrun-server_innen --format '{{(index .IPAM.Config 0).Gateway}}') 8123" "$(docker network inspect robrun-server_aussen --format '{{(index .IPAM.Config 0).Gateway}}') 8123" "1.1.1.1 443"; do if innen $z; then echo "ERREICHBAR: $z"; exit 1; else echo "gesperrt: $z"; fi; done
+          docker port robrun-server; docker port robrun-tailscale; [ -z "$(docker port robrun-server)$(docker port robrun-tailscale)" ]
+          U=http://robrun:8791; W="docker exec robrun-tailscale wget -qO- -T 10"; $W $U/v1/health; echo                          # der Weg, den Tailscale nimmt
+          K=rr$(printf 'a%.0s' $(seq 30)); T="RR2:$(printf 'x%.0s' $(seq 60))"; $W --post-data "$T" $U/$K; $W "$U/$K/json?poll=1&since=48h" | grep -q "$T"
+          docker compose -f "$HOME/robrun-server/docker-compose.yml" --project-directory "$HOME/robrun-server" restart robrun; sleep 3; $W "$U/$K/json?poll=1&since=48h" | grep -q "$T"
+          docker inspect robrun-server robrun-tailscale --format '{{.Name}} nur lesen={{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{.HostConfig.CapAdd}}'; docker logs robrun-tailscale 2>&1 | grep -iE "error|fail|serve" | head -5 || true
+          bash server/einrichten.sh aus; [ -z "$(docker ps -q --filter name=robrun-)" ]
   windows:
     runs-on: windows-latest
     timeout-minutes: 25

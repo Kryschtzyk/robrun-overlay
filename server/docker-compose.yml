@@ -1,4 +1,9 @@
-# Wird von einrichten.sh nach ~/robrun-server gelegt
+# Wird von einrichten.sh nach ~/robrun-server gelegt.
+#   robrun     der Server. Haengt nur im inneren Netz: kein Internet, kein Heimnetz, kein Zugriff auf den Mini-PC.
+#   tailscale  eigenes Geraet mit neutralem Namen. Nimmt Anfragen aus dem Internet an (443) und reicht sie nach innen weiter.
+#              Laeuft ohne Sonderrechte; Anschluss 10443 (Logs) ist nur im eigenen Tailscale-Netz erreichbar.
+# Auf dem Mini-PC selbst wird kein Anschluss geoeffnet.
+name: robrun-server
 services:
   robrun:
     image: python:3.12-alpine
@@ -9,9 +14,7 @@ services:
     volumes:
       - ./robrun_server.py:/app/robrun_server.py:ro
       - ./daten:/daten
-    ports:                              # nur auf dem Mini-PC selbst; nach aussen geht es allein ueber Tailscale
-      - "127.0.0.1:${P_OFFEN:-8791}:8791"
-      - "127.0.0.1:${P_PRIVAT:-8792}:8792"
+    networks: [innen]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -20,3 +23,30 @@ services:
     cpus: 1.0
     restart: unless-stopped
     logging: { options: { max-size: "5m", max-file: "2" } }
+  tailscale:
+    image: tailscale/tailscale:stable
+    container_name: robrun-tailscale
+    environment:
+      TS_HOSTNAME: robrun-overlay
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /ts/serve.json
+      TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"
+      TS_ACCEPT_DNS: "false"
+    volumes:
+      - tailscale:/var/lib/tailscale
+      - ./ts:/ts:ro
+    networks: [innen, aussen]
+    depends_on: [robrun]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: { options: { max-size: "5m", max-file: "2" } }
+networks:
+  innen:
+    internal: true
+    driver_opts: { com.docker.network.bridge.gateway_mode_ipv4: "${NETZ:-isolated}" }
+  aussen: {}
+volumes:
+  tailscale: {}
