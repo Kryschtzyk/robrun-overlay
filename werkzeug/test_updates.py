@@ -17,7 +17,7 @@ def herausgeben(nr, dateien, vorgabe=(), falsch=False, luege=None, laufzeit=1):
         z = WEB / f"v{nr}" / p; z.parent.mkdir(parents=True, exist_ok=True); z.write_text(inhalt, encoding="utf-8", newline="")
         d[p] = {"sha": hashlib.sha256((luege or {}).get(p, inhalt).encode()).hexdigest()}
         if p in vorgabe: d[p]["vorgabe"] = True
-    t = json.dumps({"version": nr, "hinweis": f"neu {nr}", "laufzeit": laufzeit, "dateien": d}); sig = signieren(t.encode())
+    t = json.dumps({"version": nr, "stand": f"v{nr}", "hinweis": f"neu {nr}", "laufzeit": laufzeit, "dateien": d}); sig = signieren(t.encode())
     if falsch: t = t.replace("neu", "böse")
     (WEB / "main").mkdir(parents=True, exist_ok=True)
     (WEB / "main/version.json").write_text(json.dumps({"daten": t, "signatur": base64.b64encode(sig).decode()}), encoding="utf-8")

@@ -1,6 +1,6 @@
 """Automatische Updates ueber GitHub: neue Version suchen, geaenderte Dateien laden und pruefen. Eingespielt wird erst beim naechsten Start (starter.py).
 
-version.json im Repository: {"daten": "<JSON-Text>", "signatur": "<Base64>"}; daten = Versionsnummer + Pruefsumme jeder Datei.
+version.json im Repository: {"daten": "<JSON-Text>", "signatur": "<Base64>"}; daten = Versionsnummer, fester Stand (Commit) + Pruefsumme jeder Datei.
 Die Signatur wird mit dem Schluessel unten geprueft – ohne den passenden geheimen Schluessel laesst sich kein Update unterschieben.
 Persoenliche Daten (Lager, Einstellungen, Gelerntes) stehen nie in der Liste und werden nie angefasst.
 """
@@ -43,6 +43,7 @@ def lesen(roh: bytes) -> dict:
     except (KeyError, TypeError, AttributeError, UnicodeDecodeError) as e: raise ValueError(f"Versionsdatei unlesbar: {e}")
     if not echt(daten, sig): raise ValueError("Signatur stimmt nicht")
     m = json.loads(daten)
+    if not str(m.get("stand", "")).isalnum(): raise ValueError("Stand fehlt")          # Commit, aus dem die Dateien geladen werden
     for p in m["dateien"]:
         if ".." in p.split("/") or "\\" in p or ":" in p or not (p in EINZELN or p.startswith(ERLAUBT)): raise ValueError(f"unerlaubte Datei {p}")
     return m
@@ -78,7 +79,7 @@ def laden(m, roh, root, ziel, fortschritt=None):
     """Alle geaenderten Dateien nach ziel laden; jede muss zur Pruefsumme passen."""
     liste = list(noetig(m, root))
     for i, (p, sha) in enumerate(liste):
-        d = _holen(f"{BASIS}/v{m['version']}/{urllib.parse.quote(p)}")
+        d = _holen(f"{BASIS}/{m['stand']}/{urllib.parse.quote(p)}")
         if hashlib.sha256(d).hexdigest() != sha: raise ValueError(f"Pruefsumme passt nicht: {p}")
         (ziel / p).parent.mkdir(parents=True, exist_ok=True); (ziel / p).write_bytes(d)
         if fortschritt: fortschritt(i + 1, len(liste))
