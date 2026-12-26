@@ -51,9 +51,28 @@ class SettingsWindow(GameWindow):
         self.tabs.addTab(self._tab_general(), "Allgemein")
         b = QPushButton("Speichern"); b.setObjectName("primary"); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(self.apply)
         self.tabs.add_footer(b)
+        self.v_kopf, self.v_text, self.v_knopf = QLabel(), QLabel(), QPushButton()
+        self.v_text.setObjectName("hint"); self.v_text.setWordWrap(True); self.v_knopf.setCursor(Qt.PointingHandCursor)
+        self.v_kopf.setStyleSheet("font-weight: 700; margin: 8px 0 0 0; padding: 0;"); self.v_kopf.setIndent(0); self.v_text.setMinimumHeight(32); self.v_text.setAlignment(Qt.AlignTop); self.v_knopf.clicked.connect(self._version_klick)
+        for x in (self.v_kopf, self.v_text, self.v_knopf): self.tabs.add_footer(x)
+        self.v_timer = QTimer(self); self.v_timer.timeout.connect(lambda: self.isVisible() and self._version()); self.v_timer.start(500); self._version()
         for t in (self.tree, self.itbl, self.ctbl, self.stbl, self.ltbl):
             t.setAlternatingRowColors(True); t.setShowGrid(False) if hasattr(t, "setShowGrid") else None
             if hasattr(t, "verticalHeader"): t.verticalHeader().setVisible(False)
+
+    def _version(self):
+        """Unten links, in jedem Reiter: welche Version laeuft und ob es eine neuere gibt."""
+        u = getattr(self.engine, "updates", None)
+        if u is None: [x.hide() for x in (self.v_kopf, self.v_text, self.v_knopf)]; return
+        neu = u.anzeige()
+        if neu == getattr(self, "_v_alt", None): return
+        self._v_alt = neu; kopf, text, farbe, knopf = neu
+        self.v_kopf.setText(kopf); self.v_text.setText(text); self.v_text.setStyleSheet(f"color: {farbe};")
+        self.v_knopf.setText(knopf or "suche …"); self.v_knopf.setEnabled(bool(knopf))
+
+    def _version_klick(self):
+        f = getattr(self.engine, "update_klick", None)
+        if f: f(); self._version()
 
     def name(self, iid):
         m = self.cat.get(iid); return (m.get("name_de") or m["name"]) if m else iid

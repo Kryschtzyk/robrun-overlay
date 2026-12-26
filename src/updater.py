@@ -111,21 +111,35 @@ class Dienst(threading.Thread):
     def __init__(self, an, log, root=ROOT):
         super().__init__(daemon=True); self.an, self.log, self.root = an, log, root
         self.version = installiert(root); self.stand = None; self.neues = []; self._los = threading.Event(); self._hand = False
+        self.sucht = False; self.fehler = False; self.geprueft = None      # fuer die Anzeige in F11
 
-    def jetzt(self): self._hand = True; self._los.set()
+    def jetzt(self): self._hand = self.sucht = True; self._los.set()
+
+    def anzeige(self):
+        """-> (Versionszeile, Zustand in Worten, Farbe, Knopftext)"""
+        z, nr = (self.stand or (None, 0))[:2]; kopf = f"Version {self.version}" + (" · TEST" if kanal(self.root) == "test" else "")
+        if z == "bereit": return kopf, f"Version {nr} ist geladen und kommt beim nächsten Start", "#C8F03C", "Jetzt einspielen"
+        if self.sucht: return kopf, "suche nach Updates …", "#9A9A9A", ""
+        if self.fehler: return kopf, "Update-Suche hat nicht geklappt", "#F0A030", "Nochmal suchen"
+        if z == "neu_installieren": return kopf, f"Version {nr} braucht eine neue Installation", "#F0A030", "Nochmal suchen"
+        if z == "gesperrt": return kopf, f"Version {nr} lief hier nicht und wird übersprungen", "#F0A030", "Updates suchen"
+        if z == "aktuell": return kopf, f"neueste Version, geprüft um {self.geprueft} Uhr", "#8FD16A", "Updates suchen"
+        return kopf, "noch nicht nach Updates gesucht", "#9A9A9A", "Updates suchen"
 
     def run(self):
         warten = 40
         while True:
             self._los.wait(warten); self._los.clear(); hand, self._hand = self._hand, False; warten = 3 * 3600
             if not (hand or self.an()): continue
+            self.sucht = True
             try:
-                r = suchen(self.root); neu = r != self.stand; self.stand = r
+                r = suchen(self.root); neu = r != self.stand; self.stand = r; self.fehler = False; self.geprueft = time.strftime("%H:%M")
                 if hand or (neu and r[0] in ("bereit", "neu_installieren")): self.neues.append((r[0], r[1], r[2]))
                 if neu: self.log(f"Update-Suche: {r[0]} (installiert {self.version}, neueste {r[1]})")
             except Exception as e:
-                self.log(f"Update-Suche fehlgeschlagen: {e}"); warten = 1800
+                self.fehler = True; self.log(f"Update-Suche fehlgeschlagen: {e}"); warten = 1800
                 if hand: self.neues.append(("fehler", 0, str(e)))
+            finally: self.sucht = self._hand
 
 
 def installieren(ziel):

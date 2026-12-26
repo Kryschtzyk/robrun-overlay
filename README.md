@@ -32,7 +32,7 @@ So eine Zeile lädt ein Programm aus dem Internet und startet es. Mach das nur, 
 
 Kommen von selbst: Das Overlay sucht beim Start und alle 3 Stunden nach einer neuen Version und spielt sie beim nächsten Start ein.
 Startet eine neue Version nicht, läuft automatisch die vorherige weiter. Jedes Update ist signiert und wird vor dem Einspielen geprüft.
-Von Hand: Rechtsklick auf das Symbol neben der Uhr → „Nach Updates suchen“. Abschalten: **F11 → Allgemein**.
+Welche Version läuft, steht in **F11** unten links, dort lässt sich auch von Hand suchen. Abschalten: **F11 → Allgemein**.
 
 ## Benutzen
 

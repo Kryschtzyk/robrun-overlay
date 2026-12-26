@@ -1132,7 +1132,7 @@ def main():
         import subprocess
         subprocess.Popen([sys.executable, "-E", "-s", str(updater.ROOT / "starter.py"), "--warte", str(os.getpid())], cwd=str(updater.ROOT), close_fds=True)
         quit_app()
-    a_upd.triggered.connect(update_klick)
+    a_upd.triggered.connect(update_klick); engine.update_klick = update_klick
     a_ordner = QAction("Ordner des Overlays öffnen"); a_ordner.triggered.connect(lambda: __import__("subprocess").Popen(["explorer", str(updater.ROOT)]) if sys.platform == "win32" else None)
     a_grow = QAction("Grow-Timer jetzt starten (gerade geerntet)")
     def grow_start():
