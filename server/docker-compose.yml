@@ -10,8 +10,8 @@ services:
       - ./robrun_server.py:/app/robrun_server.py:ro
       - ./daten:/daten
     ports:                              # nur auf dem Mini-PC selbst; nach aussen geht es allein ueber Tailscale
-      - "127.0.0.1:8791:8791"
-      - "127.0.0.1:8792:8792"
+      - "127.0.0.1:${P_OFFEN:-8791}:8791"
+      - "127.0.0.1:${P_PRIVAT:-8792}:8792"
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
